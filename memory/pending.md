@@ -11,7 +11,20 @@
 - **Actualizar el prototipo dentro de la web** es manual: `npx vite build --base=/prototipos/hermes-controller/`
   en `~/Developer/hermes-controller` y copiar `dist/*` a `public/prototipos/hermes-controller/`.
 - **Revisión RGPD del texto de privacidad** con `seguridad-rgpd`. La web ya está publicada, así que va
-  con prioridad. Incluye decidir el plazo de conservación de los mensajes y los 9 antiguos (ver notas).
+  con prioridad.
+- **Conservación de los mensajes de contacto, a medias** (2026-11-30). El plazo ya está decidido: **12
+  meses** desde que llega el mensaje. El código está hecho y desplegado (`fbe1af8`):
+  `lib/conservacion-mensajes.js`, campo `vencimiento` en el modelo e índice TTL declarado. **Falta
+  ejecutarlo contra la base**, en este orden, y no se ha hecho ninguno de los dos pasos:
+  1. **Crear el índice de caducidad** en la colección `contactmessages`. Hoy solo existen `_id_` y
+     `token_1`, así que no caduca nada, ni siquiera los mensajes nuevos. Mongoose lo creará cuando
+     alguien pase por la ruta de contacto, o se crea a mano.
+  2. **Rellenar `vencimiento` en los 11 mensajes existentes** (aquí decía 9: son 11, el más antiguo del
+     2026-05-10). Sin ese campo el índice no los tocará nunca, porque Mongo solo borra lo que tiene
+     fecha en el campo indexado.
+
+  Con las dos cosas, el más antiguo caería en 2027-05-10; hoy no se borra ninguno. Decisión de Manuel el
+  2026-11-30: queda anotado y se hace cuando se vuelva a tocar este repo.
 - **`FROM_EMAIL` en local** sigue siendo `onboarding@resend.dev` (solo entrega al dueño de la cuenta de
   Resend). Manuel lo quiere cambiar él tras sus pruebas; en Vercel no se ha comprobado el valor, solo
   que los correos le llegan en la preview.
