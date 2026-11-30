@@ -4,6 +4,7 @@ import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
 import { contactConfirmationEmail, contactNotificationEmail } from '@/lib/emails'
 import { getExperiment } from '@/lib/experiments'
+import { tokenVigente } from '@/lib/token-confirmacion'
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
 function pagina(request, estado) {
@@ -18,13 +19,25 @@ export async function GET(request) {
 
   try {
     await connectDB()
-    const doc = await ContactMessage.findOneAndUpdate(
-      { token, confirmado: false },
+    const doc = await ContactMessage.findOne({ token, confirmado: false })
+
+    if (!doc) {
+      return pagina(request, 'usado')
+    }
+
+    // El enlace vale 7 días desde que llegó el mensaje. Pasado ese plazo no se confirma.
+    if (!tokenVigente(doc.createdAt, new Date())) {
+      return pagina(request, 'invalido')
+    }
+
+    // confirmado:false en el update evita confirmar dos veces si llegan dos peticiones a la vez.
+    const confirmado = await ContactMessage.findOneAndUpdate(
+      { _id: doc._id, confirmado: false },
       { confirmado: true, confirmadoEn: new Date() },
       { new: true },
     )
 
-    if (!doc) {
+    if (!confirmado) {
       return pagina(request, 'usado')
     }
 

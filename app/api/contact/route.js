@@ -7,6 +7,7 @@ import { contactVerifyEmail } from '@/lib/emails'
 import { validateContact } from '@/lib/validation'
 import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
 import { claveCliente, comprobarLimite } from '@/lib/rate-limit'
+import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 
 const LIMITE_BYTES = 10_000
 
@@ -41,9 +42,19 @@ export async function POST(request) {
     }
 
     const token = randomUUID()
+    const createdAt = new Date()
 
     await connectDB()
-    await ContactMessage.create({ name, email, message, kind, about, token })
+    await ContactMessage.create({
+      name,
+      email,
+      message,
+      kind,
+      about,
+      token,
+      createdAt,
+      vencimiento: vencimientoMensaje(createdAt),
+    })
 
     const siteUrl = new URL(request.url).origin
     await sendEmail({

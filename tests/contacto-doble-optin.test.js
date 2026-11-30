@@ -25,7 +25,7 @@ test('el mensaje se guarda sin confirmar y con token', () => {
 test('la confirmacion consume el token una sola vez', () => {
   const fuente = leer('app/api/contact/confirm/route.js');
   assert.match(fuente, /findOneAndUpdate/);
-  assert.match(fuente, /token,\s*confirmado:\s*false/);
+  assert.match(fuente, /_id:\s*doc\._id,\s*confirmado:\s*false/);
   assert.match(fuente, /confirmado:\s*true/);
 });
 
