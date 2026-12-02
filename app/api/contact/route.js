@@ -56,7 +56,7 @@ export async function POST(request) {
       vencimiento: vencimientoMensaje(createdAt),
     })
 
-    const siteUrl = new URL(request.url).origin
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, '')
     await sendEmail({
       to: email,
       subject: 'Confirma tu mensaje, always creating',
