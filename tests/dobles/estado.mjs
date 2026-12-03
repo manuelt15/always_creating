@@ -1,0 +1,41 @@
+// Estado compartido por los dobles de mongoose, el modelo y Resend.
+// Cada fichero de prueba lo reinicia antes de cada caso. Vive en un módulo para que
+// las rutas (que importan los dobles) y la prueba vean exactamente el mismo objeto.
+export const estado = {
+  // mongoose
+  conectado: false,
+  // modelo ContactMessage
+  doc: null,
+  confirmado: null,
+  creados: [],
+  consultas: [],
+  actualizaciones: [],
+  actualizacionesAtomica: [],
+  borrados: [],
+  // Resend
+  envios: [],
+  respuestaEnvio: async () => ({ ok: true, id: 'doble' }),
+  // SDK de Resend (para probar lib/resend.js)
+  respuestaSdk: { data: { id: 'sdk' }, error: null },
+  // entregarConfirmacion (ruta de confirmación)
+  entregas: [],
+  entregaResultado: true,
+}
+
+export function reiniciar() {
+  estado.conectado = false
+  estado.doc = null
+  estado.confirmado = null
+  estado.creados = []
+  estado.consultas = []
+  estado.actualizaciones = []
+  estado.actualizacionesAtomica = []
+  estado.borrados = []
+  estado.envios = []
+  estado.respuestaEnvio = async () => ({ ok: true, id: 'doble' })
+  estado.respuestaSdk = { data: { id: 'sdk' }, error: null }
+  estado.entregas = []
+  estado.entregaResultado = true
+}
+
+export default estado

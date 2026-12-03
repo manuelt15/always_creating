@@ -36,7 +36,10 @@ Comprobaciones:
 ```bash
 npm test
 npm run build
+npm run mutaciones
 ```
+
+`npm run mutaciones` aplica uno a uno los 39 mutantes del gate y falla si alguno sobrevive. Cada test que defiende un arreglo tiene que ponerse rojo cuando se rompe de verdad, no cuando desaparece una cadena del fuente.
 
 `npm run build` necesita las variables de entorno cargadas. Para una compilación local sin servicios reales:
 

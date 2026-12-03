@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test"
+    "test": "node --import ./tests/soporte/alias.mjs --test",
+    "mutaciones": "node scripts/mutaciones.mjs"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.15",
