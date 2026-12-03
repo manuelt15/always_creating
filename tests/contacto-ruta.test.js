@@ -34,6 +34,9 @@ test('el límite por destinatario corta el tercer mensaje a la misma dirección'
   assert.equal((await POST(peticion(cuerpo, { ip: '10.0.0.1' }))).status, 201)
   assert.equal((await POST(peticion(cuerpo, { ip: '10.0.0.2' }))).status, 201)
   assert.equal((await POST(peticion(cuerpo, { ip: '10.0.0.3' }))).status, 429)
+  // El 429 tiene que cortar antes de guardar: solo las dos primeras altas dejan fila.
+  assert.equal(estado.creados.length, 2)
+  assert.equal(estado.envios.length, 2)
 })
 
 test('el tope global no cae al límite por defecto de cinco', async () => {
@@ -43,6 +46,27 @@ test('el tope global no cae al límite por defecto de cinco', async () => {
     )
     assert.equal(respuesta.status, 201, `la petición ${i + 1} debería pasar`)
   }
+})
+
+test('un cuerpo inválido responde 400 y no crea fila ni envía correo', async () => {
+  const casos = [
+    valido({ name: '   ' }),
+    valido({ email: 'no-es-un-correo' }),
+    valido({ about: 'experimento-que-no-existe' }),
+    valido({ kind: 'otro' }),
+  ]
+  for (const [i, cuerpo] of casos.entries()) {
+    const respuesta = await POST(peticion(cuerpo, { ip: `10.2.0.${i}` }))
+    assert.equal(respuesta.status, 400, JSON.stringify(cuerpo))
+  }
+  assert.equal(estado.creados.length, 0)
+  assert.equal(estado.envios.length, 0)
+})
+
+test('un JSON malformado responde 400, no 500', async () => {
+  const respuesta = await POST(peticion(valido(), { texto: '{"name": "Ana",' }))
+  assert.equal(respuesta.status, 400)
+  assert.equal(estado.creados.length, 0)
 })
 
 test('un alta correcta responde 201 y conserva la fila', async () => {

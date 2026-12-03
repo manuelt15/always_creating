@@ -17,6 +17,8 @@ export const estado = {
   respuestaEnvio: async () => ({ ok: true, id: 'doble' }),
   // SDK de Resend (para probar lib/resend.js)
   respuestaSdk: { data: { id: 'sdk' }, error: null },
+  sdkLlamadas: [],
+  sdkLanza: null,
   // entregarConfirmacion (ruta de confirmación)
   entregas: [],
   entregaResultado: true,
@@ -34,6 +36,8 @@ export function reiniciar() {
   estado.envios = []
   estado.respuestaEnvio = async () => ({ ok: true, id: 'doble' })
   estado.respuestaSdk = { data: { id: 'sdk' }, error: null }
+  estado.sdkLlamadas = []
+  estado.sdkLanza = null
   estado.entregas = []
   estado.entregaResultado = true
 }

@@ -1,8 +1,14 @@
-// Doble del modelo ContactMessage. Registra cada llamada para que la prueba pueda
-// comprobar qué se guardó, qué se buscó y qué se actualizó, sin tocar Mongo.
+// Doble del modelo ContactMessage. Aplica los filtros por igualdad campo a campo, como
+// Mongo, para no ser más permisivo que la realidad: findOne({ token }) no puede
+// devolver un documento que el filtro real descartaría.
 import estado from './estado.mjs'
 
 let siguiente = 1
+
+function coincide(doc, filtro = {}) {
+  if (!doc) return false
+  return Object.entries(filtro).every(([campo, valor]) => doc[campo] === valor)
+}
 
 const Modelo = {
   async create(datos) {
@@ -14,12 +20,12 @@ const Modelo = {
 
   async findOne(filtro) {
     estado.consultas.push(filtro)
-    return estado.doc
+    return coincide(estado.doc, filtro) ? estado.doc : null
   },
 
   async findOneAndUpdate(filtro, actualizacion, opciones) {
     estado.actualizacionesAtomica.push({ filtro, actualizacion, opciones })
-    return estado.confirmado
+    return coincide(estado.doc, filtro) ? estado.confirmado : null
   },
 
   async updateOne(filtro, actualizacion) {

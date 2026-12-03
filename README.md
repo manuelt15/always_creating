@@ -39,7 +39,7 @@ npm run build
 npm run mutaciones
 ```
 
-`npm run mutaciones` aplica uno a uno los 39 mutantes del gate y falla si alguno sobrevive. Cada test que defiende un arreglo tiene que ponerse rojo cuando se rompe de verdad, no cuando desaparece una cadena del fuente.
+`npm run mutaciones` exige el árbol limpio y la suite verde, y luego aplica uno a uno los 45 mutantes del gate. Un mutante solo cuenta como muerto si la suite falla por una aserción nombrada; si no llega a arrancar (npm fuera del PATH, error de sintaxis, módulo sin resolver), aborta con código 2 en vez de darlo por muerto. Cada test que defiende un arreglo tiene que ponerse rojo cuando se rompe de verdad, no cuando desaparece una cadena del fuente.
 
 `npm run build` necesita las variables de entorno cargadas. Para una compilación local sin servicios reales:
 

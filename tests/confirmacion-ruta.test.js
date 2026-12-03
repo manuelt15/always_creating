@@ -86,6 +86,24 @@ test('un token ya usado no se vuelve a entregar', async () => {
   assert.equal(estado.entregas.length, 0)
 })
 
+test('un token ya usado sigue siendo «usado» aunque haya caducado', async () => {
+  const doc = preparar({ createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
+  estado.doc = { ...doc, confirmado: true }
+  const respuesta = await GET(peticion())
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
+  assert.equal(estado.entregas.length, 0)
+})
+
+test('si otra petición consume el token a la vez, no entrega ni reabre nada', async () => {
+  preparar()
+  // findOne lo encuentra sin confirmar, pero el update atómico ya no: la carrera real.
+  estado.confirmado = null
+  const respuesta = await GET(peticion())
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
+  assert.equal(estado.entregas.length, 0)
+  assert.equal(estado.actualizaciones.length, 0)
+})
+
 test('un token caducado no confirma ni entrega', async () => {
   preparar({ createdAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) })
   const respuesta = await GET(peticion())
