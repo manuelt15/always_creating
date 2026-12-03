@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
-import { contactConfirmationEmail, contactNotificationEmail } from '@/lib/emails'
-import { getExperiment } from '@/lib/experiments'
 import { tokenVigente } from '@/lib/token-confirmacion'
+import { entregarConfirmacion } from './entrega'
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
 function pagina(request, estado) {
@@ -45,34 +44,22 @@ export async function GET(request) {
     }
 
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, '')
-    const about = getExperiment(doc.about)?.title || null
-    const nombre = String(doc.name).replace(/[\r\n]+/g, ' ')
-    await Promise.all([
-      sendEmail({
-        to: doc.email,
-        subject: `${doc.kind === 'comment' ? 'Tu comentario' : 'Tu idea'} ha llegado, always creating`,
-        html: contactConfirmationEmail({
-          name: doc.name,
-          kind: doc.kind,
-          about,
-          message: doc.message,
-          siteUrl,
-        }),
-      }),
-      sendEmail({
-        to: NOTIFY_EMAIL,
-        replyTo: doc.email,
-        subject: `${doc.kind === 'comment' ? 'Comentario' : 'Idea'} de ${nombre}${about ? `, sobre ${about}` : ''}`,
-        html: contactNotificationEmail({
-          name: doc.name,
-          email: doc.email,
-          message: doc.message,
-          kind: doc.kind,
-          about,
-          siteUrl,
-        }),
-      }),
-    ])
+    const entregado = await entregarConfirmacion({
+      doc: confirmado,
+      siteUrl,
+      destinatarioAviso: NOTIFY_EMAIL,
+      enviar: sendEmail,
+    })
+
+    // Si algún correo falló, el token vuelve a quedar abierto para reintentar el enlace.
+    // Se prefiere un posible correo repetido a un mensaje que se da por entregado sin serlo.
+    if (!entregado) {
+      await ContactMessage.updateOne(
+        { _id: confirmado._id },
+        { confirmado: false, confirmadoEn: null },
+      )
+      return pagina(request, 'error')
+    }
 
     return pagina(request, 'ok')
   } catch (err) {

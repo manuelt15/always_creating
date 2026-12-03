@@ -31,6 +31,8 @@ test('la confirmacion consume el token una sola vez', () => {
 
 test('solo la confirmacion entrega el mensaje al dueno', () => {
   const fuente = leer('app/api/contact/confirm/route.js');
-  assert.match(fuente, /contactNotificationEmail/);
+  const entrega = leer('app/api/contact/confirm/entrega.js');
   assert.match(fuente, /NOTIFY_EMAIL/);
+  assert.match(entrega, /contactNotificationEmail/);
+  assert.match(entrega, /destinatarioAviso/);
 });

@@ -37,5 +37,5 @@ test('los fallos de Resend no pasan en silencio', () => {
 });
 
 test('el aviso al dueño responde directamente a quien escribió', () => {
-  assert.match(leer('app/api/contact/confirm/route.js'), /replyTo: doc\.email/);
+  assert.match(leer('app/api/contact/confirm/entrega.js'), /replyTo: doc\.email/);
 });

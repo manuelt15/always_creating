@@ -6,8 +6,9 @@ import { sendEmail } from '@/lib/resend'
 import { contactVerifyEmail } from '@/lib/emails'
 import { validateContact } from '@/lib/validation'
 import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
-import { claveCliente, comprobarLimite } from '@/lib/rate-limit'
+import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
+import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from './cuerpo'
 
 const LIMITE_BYTES = 10_000
 
@@ -21,9 +22,14 @@ export async function POST(request) {
   }
 
   try {
-    const bruto = await request.text()
-    if (bruto.length > LIMITE_BYTES) {
-      return NextResponse.json({ error: 'Message too long' }, { status: 413 })
+    let bruto
+    try {
+      bruto = await leerCuerpoLimitado(request, LIMITE_BYTES)
+    } catch (err) {
+      if (err instanceof CuerpoDemasiadoGrande) {
+        return NextResponse.json({ error: 'Message too long' }, { status: 413 })
+      }
+      throw err
     }
 
     let body
@@ -41,11 +47,36 @@ export async function POST(request) {
       return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
+    // El correo de verificación sale a la dirección que nombre el cuerpo. Además del
+    // límite por IP, se limita cada destinatario y el total de la instancia para que
+    // nadie use el sitio como altavoz contra direcciones ajenas.
+    const destino = comprobarLimite(claveDestino(email), {
+      limite: LIMITE_POR_DESTINO,
+      ventanaMs: VENTANA_DESTINO_MS,
+    })
+    if (!destino.ok) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(destino.reintentarEn) } },
+      )
+    }
+
+    const global = comprobarLimite('contacto:global', {
+      limite: LIMITE_GLOBAL,
+      ventanaMs: VENTANA_GLOBAL_MS,
+    })
+    if (!global.ok) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(global.reintentarEn) } },
+      )
+    }
+
     const token = randomUUID()
     const createdAt = new Date()
 
     await connectDB()
-    await ContactMessage.create({
+    const mensaje = await ContactMessage.create({
       name,
       email,
       message,
@@ -57,7 +88,7 @@ export async function POST(request) {
     })
 
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, '')
-    await sendEmail({
+    const envio = await sendEmail({
       to: email,
       subject: 'Confirma tu mensaje, always creating',
       html: contactVerifyEmail({
@@ -67,6 +98,13 @@ export async function POST(request) {
         siteUrl,
       }),
     })
+
+    // Sin el correo no hay enlace y el mensaje nunca se confirma: se borra la fila y se
+    // dice la verdad, en vez de dejar un pendiente huérfano y responder 201.
+    if (!envio.ok) {
+      await ContactMessage.deleteOne({ _id: mensaje._id })
+      return NextResponse.json({ error: 'Confirmation email could not be sent' }, { status: 502 })
+    }
 
     // Nada se entrega hasta que el remitente confirme desde su propio correo.
     return NextResponse.json({ success: true, pending: true }, { status: 201 })
