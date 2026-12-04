@@ -96,3 +96,17 @@ y las transiciones se quedaban congeladas, así que parecía que el revelado de 
 Fix: Chrome sin ventana por DevTools (`--headless=new --remote-debugging-port`, script de Node con el
 `WebSocket` nativo) y muestrear valores a mitad de animación. **Regla: antes de depurar una animación,
 comprobar que `requestAnimationFrame` se ejecuta; si no, cambiar de navegador, no de código.**
+
+## Un script de lectura con Mongoose puede escribir
+
+`ContactMessage.find` en una conexión normal puede crear los índices declarados en el esquema,
+aunque el script solo cuente documentos: `autoIndex` está activo por defecto. Una «simulación»
+contra producción puede cambiar el esquema sin querer. **Regla: toda conexión de solo lectura
+lleva `autoIndex: false`, y los índices se piden de forma explícita solo cuando toca escribir.**
+
+## Una simulación de auditoría y un arreglo pueden cruzarse
+
+La pasada de las 05:46 leyó el árbol anterior y el arreglo del GET entró a las 09:01: el mismo
+problema quedó como hallazgo `abierto` (ALTA) y como arreglo `verificado`. Antes de dar por
+abierto un hallazgo, comparar la fecha del registro con el último commit que toca esa ruta.
+
