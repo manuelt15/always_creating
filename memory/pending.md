@@ -2,11 +2,11 @@
 
 ## ⏳ Abierto
 
-- **Auditoría técnica 2026-12-04:** cerrados los hallazgos `002` y `004` a `009` en
-  `bc5e11f`, `a626a0f` y `9119e11` (límites de tasa, logs sin datos, origen fail-closed,
-  validación, `.gitignore`, aviso de datos y página de privacidad). Verificado con
-  `npm test` (122/122), build correcto y mutaciones 45/45 (0 supervivientes).
-  Queda abierto `003` (caducidad), que solo necesita ejecutarse contra producción.
+- **Auditoría técnica 2026-12-04:** cerrados los nueve hallazgos. `002` y `004` a `009` en
+  `bc5e11f`, `a626a0f` y `9119e11`; `003` verificado contra Atlas el mismo día: los 11
+  mensajes tienen `vencimiento` a 365 días y el índice `vencimiento_1` existe con
+  `expireAfterSeconds: 0`. Verificado con `npm test` (122/122), build correcto y
+  mutaciones 45/45 (0 supervivientes).
 
 - **Firma de los commits.** Desde el 2026-11-24 este repo commitea con el `noreply`
   (`manuelt15 <195821676+manuelt15@users.noreply.github.com>`), que es lo que toca en un repo
@@ -16,19 +16,6 @@
   control, para ver si el modelo de estado aguanta cuando la red falla o el aparato no responde.
 - **Actualizar el prototipo dentro de la web** es manual: `npx vite build --base=/prototipos/hermes-controller/`
   en `~/Developer/hermes-controller` y copiar `dist/*` a `public/prototipos/hermes-controller/`.
-- **Conservación de los mensajes de contacto, a medias** (2026-11-30). El plazo ya está decidido: **12
-  meses** desde que llega el mensaje. El código está hecho y desplegado (`fbe1af8`):
-  `lib/conservacion-mensajes.js`, campo `vencimiento` en el modelo e índice TTL declarado. **Falta
-  ejecutarlo contra la base**, en este orden, y no se ha hecho ninguno de los dos pasos:
-  1. **Crear el índice de caducidad** en la colección `contactmessages`. Hoy solo existen `_id_` y
-     `token_1`, así que no caduca nada, ni siquiera los mensajes nuevos. Mongoose lo creará cuando
-     alguien pase por la ruta de contacto, o se crea a mano.
-  2. **Rellenar `vencimiento` en los 11 mensajes existentes** (aquí decía 9: son 11, el más antiguo del
-     2026-05-10). Sin ese campo el índice no los tocará nunca, porque Mongo solo borra lo que tiene
-     fecha en el campo indexado.
-
-  Con las dos cosas, el más antiguo caería en 2027-05-10; hoy no se borra ninguno. Decisión de Manuel el
-  2026-11-30: queda anotado y se hace cuando se vuelva a tocar este repo.
 - **`FROM_EMAIL` en local** sigue siendo `onboarding@resend.dev` (solo entrega al dueño de la cuenta de
   Resend). Manuel lo quiere cambiar él tras sus pruebas; en Vercel no se ha comprobado el valor, solo
   que los correos le llegan en la preview.

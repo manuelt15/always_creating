@@ -73,7 +73,12 @@ async function principal() {
   }
 
   try {
-    await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10_000 })
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 10_000,
+      // La simulación no debe escribir nada, ni siquiera índices: Mongoose los crea al
+      // conectar si autoIndex está activo. Con --aplicar se piden de forma explícita.
+      autoIndex: false,
+    })
     const resultado = await conservarMensajes({
       ContactMessage: ModeloContacto,
       escribir: aplicar,
