@@ -2,6 +2,11 @@
 
 ## ⏳ Abierto
 
+- **Auditoría técnica 2026-12-04:** cerrados los hallazgos `004` a `009` en `bc5e11f`
+  (límites de tasa, logs sin datos, origen fail-closed, validación y `.gitignore`).
+  Verificado con `npm test` (122/122) y build correcto. Falta pasar el arnés de mutaciones.
+  Quedan abiertos `002` (aviso de datos y página de privacidad) y `003` (caducidad).
+
 - **Firma de los commits.** Desde el 2026-11-24 este repo commitea con el `noreply`
   (`manuelt15 <195821676+manuelt15@users.noreply.github.com>`), que es lo que toca en un repo
   público. El historial anterior viene mezclado: 13 commits con el Gmail y 7 con el `noreply`.
