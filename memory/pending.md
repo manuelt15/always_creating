@@ -2,10 +2,11 @@
 
 ## ⏳ Abierto
 
-- **Auditoría técnica 2026-12-04:** cerrados los hallazgos `004` a `009` en `bc5e11f`
-  (límites de tasa, logs sin datos, origen fail-closed, validación y `.gitignore`).
-  Verificado con `npm test` (122/122), build correcto y mutaciones 45/45 (0 supervivientes).
-  Quedan abiertos `002` (aviso de datos y página de privacidad) y `003` (caducidad).
+- **Auditoría técnica 2026-12-04:** cerrados los hallazgos `002` y `004` a `009` en
+  `bc5e11f`, `a626a0f` y `9119e11` (límites de tasa, logs sin datos, origen fail-closed,
+  validación, `.gitignore`, aviso de datos y página de privacidad). Verificado con
+  `npm test` (122/122), build correcto y mutaciones 45/45 (0 supervivientes).
+  Queda abierto `003` (caducidad), que solo necesita ejecutarse contra producción.
 
 - **Firma de los commits.** Desde el 2026-11-24 este repo commitea con el `noreply`
   (`manuelt15 <195821676+manuelt15@users.noreply.github.com>`), que es lo que toca en un repo
@@ -15,8 +16,6 @@
   control, para ver si el modelo de estado aguanta cuando la red falla o el aparato no responde.
 - **Actualizar el prototipo dentro de la web** es manual: `npx vite build --base=/prototipos/hermes-controller/`
   en `~/Developer/hermes-controller` y copiar `dist/*` a `public/prototipos/hermes-controller/`.
-- **Revisión RGPD del texto de privacidad** con `seguridad-rgpd`. La web ya está publicada, así que va
-  con prioridad.
 - **Conservación de los mensajes de contacto, a medias** (2026-11-30). El plazo ya está decidido: **12
   meses** desde que llega el mensaje. El código está hecho y desplegado (`fbe1af8`):
   `lib/conservacion-mensajes.js`, campo `vencimiento` en el modelo e índice TTL declarado. **Falta
