@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 export default function Footer() {
   const year = new Date().getFullYear()
 
@@ -16,7 +18,15 @@ export default function Footer() {
 
       <div className="shell flex flex-col justify-between gap-2 border-t border-line py-4 sm:flex-row sm:items-center">
         <p className="label">© {year} always creating</p>
-        <p className="label">Para quien nunca deja de crear.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="label">Para quien nunca deja de crear.</p>
+          <Link
+            href="/privacidad"
+            className="label transition-colors duration-150 hover:text-paper"
+          >
+            Privacidad
+          </Link>
+        </div>
       </div>
     </footer>
   )

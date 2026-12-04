@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Check, ChevronDown } from 'lucide-react'
 import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -240,7 +241,10 @@ export default function ContactForm({
 
       <div className="flex flex-col-reverse justify-between gap-4 border-t border-line pt-6 sm:flex-row sm:items-center">
         <p className="max-w-[34ch] text-[12px] leading-[1.55] text-ash">
-          Tus datos solo sirven para responderte. No se comparten con nadie.
+          Tus datos solo sirven para responderte. Los envío con Resend y se guardan en la UE.{' '}
+          <Link href="/privacidad" className="underline underline-offset-2 transition-colors duration-150 hover:text-paper">
+            Saber más
+          </Link>
         </p>
         <button
           type="submit"
