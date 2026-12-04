@@ -32,8 +32,10 @@ yarn-error.log*
 # vercel
 .vercel
 
-# seed scripts (contain db credentials)
-/scripts
+# scripts sueltos (pueden llevar credenciales); solo se versionan los del gate
+/scripts/*
+!/scripts/conservacion-mensajes.mjs
+!/scripts/mutaciones.mjs
 
 # typescript
 *.tsbuildinfo
