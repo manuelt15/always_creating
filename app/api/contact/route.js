@@ -4,10 +4,11 @@ import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail } from '@/lib/resend'
 import { contactVerifyEmail } from '@/lib/emails'
-import { validateContact } from '@/lib/validation'
+import { validateContact, limpiarTexto } from '@/lib/validation'
 import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
 import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
+import { siteUrlDe } from '@/lib/site-url'
 import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from './cuerpo'
 
 const LIMITE_BYTES = 10_000
@@ -42,7 +43,18 @@ export async function POST(request) {
     const { name, email, message, kind = 'idea' } = body || {}
     const about = body?.about || null
 
-    const validation = validateContact(body, EXPERIMENT_SLUGS)
+    // Se normaliza antes de validar y de guardar: fuera los invisibles (U+200B y
+    // compañía) y, en el correo, los espacios de los extremos. Así lo que se comprueba
+    // es exactamente lo que se guarda y la dirección a la que se envía.
+    const limpio = {
+      name: limpiarTexto(name),
+      email: limpiarTexto(email).trim(),
+      message: limpiarTexto(message),
+      kind,
+      about,
+    }
+
+    const validation = validateContact(limpio, EXPERIMENT_SLUGS)
     if (!validation.ok) {
       return NextResponse.json({ error: validation.error }, { status: 400 })
     }
@@ -50,7 +62,7 @@ export async function POST(request) {
     // El correo de verificación sale a la dirección que nombre el cuerpo. Además del
     // límite por IP, se limita cada destinatario y el total de la instancia para que
     // nadie use el sitio como altavoz contra direcciones ajenas.
-    const destino = comprobarLimite(claveDestino(email), {
+    const destino = comprobarLimite(claveDestino(limpio.email), {
       limite: LIMITE_POR_DESTINO,
       ventanaMs: VENTANA_DESTINO_MS,
     })
@@ -72,14 +84,18 @@ export async function POST(request) {
       )
     }
 
+    // Se resuelve antes de escribir: en producción, si falta NEXT_PUBLIC_SITE_URL, la
+    // petición falla aquí y no deja una fila que nunca se podría confirmar.
+    const siteUrl = siteUrlDe(request)
+
     const token = randomUUID()
     const createdAt = new Date()
 
     await connectDB()
     const mensaje = await ContactMessage.create({
-      name,
-      email,
-      message,
+      name: limpio.name,
+      email: limpio.email,
+      message: limpio.message,
       kind,
       about,
       token,
@@ -87,9 +103,8 @@ export async function POST(request) {
       vencimiento: vencimientoMensaje(createdAt),
     })
 
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, '')
     const envio = await sendEmail({
-      to: email,
+      to: limpio.email,
       subject: 'Confirma tu mensaje, always creating',
       html: contactVerifyEmail({
         url: `${siteUrl}/api/contact/confirm?token=${token}`,
@@ -109,7 +124,9 @@ export async function POST(request) {
     // Nada se entrega hasta que el remitente confirme desde su propio correo.
     return NextResponse.json({ success: true, pending: true }, { status: 201 })
   } catch (err) {
-    console.error('Contact error:', err.message)
+    // Solo el nombre del error: el mensaje de Mongo o de Resend puede llevar datos de
+    // la persona que escribió.
+    console.error('Contact error:', err.name)
     return NextResponse.json({ error: 'Internal error' }, { status: 500 })
   }
 }

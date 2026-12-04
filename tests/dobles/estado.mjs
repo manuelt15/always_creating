@@ -8,6 +8,8 @@ export const estado = {
   doc: null,
   confirmado: null,
   creados: [],
+  falloCreate: null,
+  falloFindOne: null,
   consultas: [],
   actualizaciones: [],
   actualizacionesAtomica: [],
@@ -29,6 +31,8 @@ export function reiniciar() {
   estado.doc = null
   estado.confirmado = null
   estado.creados = []
+  estado.falloCreate = null
+  estado.falloFindOne = null
   estado.consultas = []
   estado.actualizaciones = []
   estado.actualizacionesAtomica = []

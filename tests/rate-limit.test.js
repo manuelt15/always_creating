@@ -65,9 +65,16 @@ test('la ventana se reinicia al expirar', async () => {
   assert.equal(comprobarLimite('ventana', { limite: 1, ventanaMs: 1 }).ok, true)
 })
 
-test('la clave sale de x-forwarded-for', () => {
+test('la clave sale del último salto de x-forwarded-for, no del que escribe el cliente', () => {
   const request = { headers: new Headers({ 'x-forwarded-for': '9.9.9.9, 10.0.0.1' }) }
-  assert.equal(claveCliente(request, 'contacto'), 'contacto:9.9.9.9')
+  assert.equal(claveCliente(request, 'contacto'), 'contacto:10.0.0.1')
+})
+
+test('si el proxy fija x-real-ip, esa manda', () => {
+  const request = {
+    headers: new Headers({ 'x-real-ip': '10.0.0.1', 'x-forwarded-for': '9.9.9.9' }),
+  }
+  assert.equal(claveCliente(request, 'contacto'), 'contacto:10.0.0.1')
 })
 
 test('sin cabecera de IP la clave no revienta', () => {

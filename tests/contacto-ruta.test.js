@@ -103,3 +103,30 @@ test('si el correo de verificación falla, responde 502 y borra la fila huérfan
   assert.equal(estado.borrados.length, 1)
   assert.deepEqual(estado.borrados[0], { _id: estado.creados[0].doc._id })
 })
+
+test('guarda el correo normalizado, no el valor crudo que llegó', async () => {
+  const respuesta = await POST(
+    peticion(valido({ email: '  ana@example.com  ' }), { ip: '11.0.0.1' }),
+  )
+  assert.equal(respuesta.status, 201)
+  assert.equal(estado.creados[0].datos.email, 'ana@example.com')
+  assert.equal(estado.envios[0].to, 'ana@example.com')
+})
+
+test('en producción, sin NEXT_PUBLIC_SITE_URL responde 500 y no guarda la fila', async () => {
+  const previoEntorno = process.env.VERCEL_ENV
+  const previoSitio = process.env.NEXT_PUBLIC_SITE_URL
+  process.env.VERCEL_ENV = 'production'
+  delete process.env.NEXT_PUBLIC_SITE_URL
+  try {
+    const respuesta = await POST(peticion(valido(), { ip: '11.0.0.2' }))
+    assert.equal(respuesta.status, 500)
+    assert.equal(estado.creados.length, 0)
+    assert.equal(estado.envios.length, 0)
+  } finally {
+    if (previoEntorno === undefined) delete process.env.VERCEL_ENV
+    else process.env.VERCEL_ENV = previoEntorno
+    if (previoSitio === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
+    else process.env.NEXT_PUBLIC_SITE_URL = previoSitio
+  }
+})

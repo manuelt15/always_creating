@@ -35,6 +35,11 @@ const ESTADOS = {
     titulo: 'No he podido confirmar el mensaje.',
     texto: 'Prueba otra vez en un rato con el mismo enlace del correo.',
   },
+  limite: {
+    etiqueta: 'Demasiados intentos',
+    titulo: 'Espera un momento.',
+    texto: 'Han llegado muchas peticiones seguidas desde aquí. Prueba otra vez en unos minutos con el mismo enlace del correo.',
+  },
 }
 
 export default async function ConfirmacionPage({ searchParams }) {

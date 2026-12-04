@@ -12,6 +12,7 @@ function coincide(doc, filtro = {}) {
 
 const Modelo = {
   async create(datos) {
+    if (estado.falloCreate) throw estado.falloCreate
     const doc = { _id: `id-${siguiente}`, ...datos }
     siguiente += 1
     estado.creados.push({ datos, doc })
@@ -19,6 +20,7 @@ const Modelo = {
   },
 
   async findOne(filtro) {
+    if (estado.falloFindOne) throw estado.falloFindOne
     estado.consultas.push(filtro)
     return coincide(estado.doc, filtro) ? estado.doc : null
   },

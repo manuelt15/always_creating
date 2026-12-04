@@ -3,7 +3,15 @@ import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
 import { tokenVigente, TOKEN_REGEX } from '@/lib/token-confirmacion'
+import { claveCliente, comprobarLimite, VENTANA_DESTINO_MS } from '@/lib/rate-limit'
+import { siteUrlDe } from '@/lib/site-url'
 import { entregarConfirmacion } from './entrega'
+
+// Un humano confirma una vez; estos topes solo frenan el abuso automatizado. El de la IP
+// protege la instancia y el del token evita machacar el mismo enlace sin bloquear a
+// quien comparte IP (una oficina, una red móvil).
+const LIMITE_CONFIRMACION_IP = 10
+const LIMITE_CONFIRMACION_TOKEN = 5
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
 function pagina(request, estado) {
@@ -56,7 +64,21 @@ export async function POST(request) {
     return pagina(request, 'invalido')
   }
 
+  // Los topes van antes de tocar Mongo: una petición cortada no escribe nada.
+  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
+    limite: LIMITE_CONFIRMACION_IP,
+  })
+  const porToken = comprobarLimite(`confirmacion-token:${token}`, {
+    limite: LIMITE_CONFIRMACION_TOKEN,
+    ventanaMs: VENTANA_DESTINO_MS,
+  })
+  if (!porIp.ok || !porToken.ok) {
+    return pagina(request, 'limite')
+  }
+
   try {
+    // En producción, si falta NEXT_PUBLIC_SITE_URL, se falla antes de confirmar.
+    const siteUrl = siteUrlDe(request)
     await connectDB()
     const doc = await ContactMessage.findOne({ token, confirmado: false })
 
@@ -80,7 +102,6 @@ export async function POST(request) {
       return pagina(request, 'usado')
     }
 
-    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin).replace(/\/$/, '')
     const entregado = await entregarConfirmacion({
       doc: confirmado,
       siteUrl,
@@ -100,7 +121,8 @@ export async function POST(request) {
 
     return pagina(request, 'ok')
   } catch (err) {
-    console.error('Confirm error:', err.message)
+    // Solo el nombre: el mensaje crudo de Mongo puede llevar el correo o el texto.
+    console.error('Confirm error:', err.name)
     return pagina(request, 'error')
   }
 }

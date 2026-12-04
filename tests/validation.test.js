@@ -31,6 +31,33 @@ test('nombre vacío no pasa', () => {
   assert.equal(result.error, 'Name is required');
 });
 
+test('un nombre de solo invisibles no pasa', () => {
+  const result = validateContact({
+    name: '\u200B\u200C\u200D\u2060',
+    email: 'ana@example.com',
+    message: 'Hola',
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Name is required');
+});
+
+test('un mensaje de solo invisibles no pasa', () => {
+  const result = validateContact({
+    name: 'Ana',
+    email: 'ana@example.com',
+    message: '\u200B\u2060\uFEFF',
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Message is required');
+});
+
+test('los invisibles interiores se quitan antes de medir', () => {
+  assert.equal(
+    validateContact({ name: 'A\u200Bna', email: 'an\u200Ba@example.com', message: 'Ho\u200Bla' }).ok,
+    true,
+  );
+});
+
 test('tipo desconocido no pasa', () => {
   const result = validateContact({ name: 'Ana', email: 'ana@example.com', message: 'Hola', kind: 'spam' });
   assert.equal(result.ok, false);

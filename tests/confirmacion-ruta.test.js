@@ -6,6 +6,7 @@ process.env.AC_ESPIA_ENTREGA = '1'
 const { test, beforeEach } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const { GET, POST } = await import('../app/api/contact/confirm/route.js')
+const { reiniciarLimites } = await import('../lib/rate-limit.js')
 const { NOTIFY_EMAIL } = await import('./dobles/resend.mjs')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 
@@ -13,6 +14,7 @@ const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 beforeEach(() => {
   reiniciar()
+  reiniciarLimites()
 })
 
 function preparar({ resultado = true, createdAt = new Date() } = {}) {
@@ -182,4 +184,16 @@ test('un POST con token caducado no confirma ni entrega', async () => {
   assert.match(respuesta.headers.get('location'), /estado=invalido/)
   assert.equal(estado.actualizacionesAtomica.length, 0)
   assert.equal(estado.entregas.length, 0)
+})
+
+test('el sexto POST al mismo token se corta sin tocar la base', async () => {
+  preparar()
+  for (let i = 0; i < 5; i += 1) {
+    const respuesta = await POST(envio())
+    assert.match(respuesta.headers.get('location'), /estado=ok/, `petición ${i + 1}`)
+  }
+  const sexta = await POST(envio())
+  assert.match(sexta.headers.get('location'), /estado=limite/)
+  assert.equal(estado.consultas.length, 5)
+  assert.equal(estado.entregas.length, 5)
 })
