@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
-import { tokenVigente } from '@/lib/token-confirmacion'
+import { tokenVigente, TOKEN_REGEX } from '@/lib/token-confirmacion'
 import { entregarConfirmacion } from './entrega'
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
@@ -10,10 +10,47 @@ function pagina(request, estado) {
   return NextResponse.redirect(new URL(`/confirmacion?estado=${estado}`, request.url), 303)
 }
 
-const TOKEN_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
+// El GET solo comprueba el enlace y ofrece el botón: no escribe nada. Así un escáner de
+// correo que precargue el enlace no confirma en nombre de quien escribió.
 export async function GET(request) {
   const token = new URL(request.url).searchParams.get('token')
+  // El token es un randomUUID: lo que no tenga esa forma no llega a la base de datos.
+  if (!token || !TOKEN_REGEX.test(token)) {
+    return pagina(request, 'invalido')
+  }
+
+  try {
+    await connectDB()
+    const doc = await ContactMessage.findOne({ token, confirmado: false })
+
+    if (!doc) {
+      return pagina(request, 'usado')
+    }
+
+    // El enlace vale 7 días desde que llegó el mensaje. Pasado ese plazo no se confirma.
+    if (!tokenVigente(doc.createdAt, new Date())) {
+      return pagina(request, 'invalido')
+    }
+
+    return NextResponse.redirect(
+      new URL(`/confirmacion?estado=pendiente&token=${token}`, request.url),
+      303,
+    )
+  } catch (err) {
+    console.error('Confirm link error:', err.message)
+    return pagina(request, 'error')
+  }
+}
+
+// El POST confirma: la acción la dispara la persona al pulsar el botón del formulario.
+export async function POST(request) {
+  let token
+  try {
+    token = (await request.formData()).get('token')
+  } catch {
+    return pagina(request, 'invalido')
+  }
+
   // El token es un randomUUID: lo que no tenga esa forma no llega a la base de datos.
   if (!token || !TOKEN_REGEX.test(token)) {
     return pagina(request, 'invalido')

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
+import { TOKEN_REGEX } from '@/lib/token-confirmacion'
 
 export const metadata = {
   title: 'Confirmación',
@@ -9,6 +10,11 @@ export const metadata = {
 
 // Llega aquí desde /api/contact/confirm, que redirige con el resultado.
 const ESTADOS = {
+  pendiente: {
+    etiqueta: 'Un paso más',
+    titulo: 'Solo falta que lo confirmes.',
+    texto: 'Tu mensaje está guardado, pero no me llega hasta que pulses el botón. Nada más.',
+  },
   ok: {
     etiqueta: 'Confirmado',
     titulo: 'Tu mensaje está en camino.',
@@ -32,8 +38,12 @@ const ESTADOS = {
 }
 
 export default async function ConfirmacionPage({ searchParams }) {
-  const { estado } = await searchParams
-  const { etiqueta, titulo, texto } = ESTADOS[estado] || ESTADOS.invalido
+  const { estado, token } = await searchParams
+  // El formulario solo se pinta con un token que tenga forma de token.
+  const confirmable =
+    estado === 'pendiente' && typeof token === 'string' && TOKEN_REGEX.test(token)
+  const clave = estado === 'pendiente' && !confirmable ? 'invalido' : estado
+  const { etiqueta, titulo, texto } = ESTADOS[clave] || ESTADOS.invalido
 
   return (
     <>
@@ -44,9 +54,18 @@ export default async function ConfirmacionPage({ searchParams }) {
           <p className="label text-accent">{etiqueta}</p>
           <h1 className="mt-4 max-w-[18ch] text-title text-paper">{titulo}</h1>
           <p className="body-copy mt-6 max-w-[46ch]">{texto}</p>
-          <Link href="/#experimentos" className="btn-primary mt-10">
-            Ver los experimentos
-          </Link>
+          {confirmable ? (
+            <form action="/api/contact/confirm" method="post" className="mt-10">
+              <input type="hidden" name="token" value={token} />
+              <button type="submit" className="btn-primary">
+                Confirmar mi correo
+              </button>
+            </form>
+          ) : (
+            <Link href="/#experimentos" className="btn-primary mt-10">
+              Ver los experimentos
+            </Link>
+          )}
         </section>
       </main>
 
