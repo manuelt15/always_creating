@@ -2,6 +2,12 @@
 
 ## ⏳ Abierto
 
+- **Revisar el icono en Vercel en el próximo despliegue (anotado el 2026-12-05).** El panel de
+  Vercel mostraba el triángulo por defecto aunque la web sirve su icono. Sospecha: el
+  `app/favicon.ico` de 410 bytes llevaba los PNG comprimidos dentro y el lector de Vercel no lo
+  entendía. En `d78f157` se sustituyó por uno clásico (DIB, 16/32/48 px) con el mismo dibujo.
+  Cada fila de Deployments guarda el icono de su despliegue: **al desplegar, mirar que la fila
+  nueva salga con el icono azul.** Si sigue el triángulo, la hipótesis era mala.
 - **Auditoría técnica 2026-12-04:** cerrados los nueve hallazgos. `002` y `004` a `009` en
   `bc5e11f`, `a626a0f` y `9119e11`; `003` verificado contra Atlas el mismo día: los 11
   mensajes tienen `vencimiento` a 365 días y el índice `vencimiento_1` existe con
