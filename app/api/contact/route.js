@@ -9,6 +9,7 @@ import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
 import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { siteUrlDe } from '@/lib/site-url'
+import { hashToken } from '@/lib/token-confirmacion'
 import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from './cuerpo'
 
 const LIMITE_BYTES = 10_000
@@ -98,9 +99,10 @@ export async function POST(request) {
       message: limpio.message,
       kind,
       about,
-      token,
+      tokenHash: hashToken(token),
       createdAt,
-      vencimiento: vencimientoMensaje(createdAt),
+      // Sin confirmar: vence con el enlace (7 días). Al confirmar pasa a 12 meses.
+      vencimiento: vencimientoMensaje(createdAt, false),
     })
 
     const envio = await sendEmail({

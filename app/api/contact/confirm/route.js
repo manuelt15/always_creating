@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
-import { tokenVigente, TOKEN_REGEX } from '@/lib/token-confirmacion'
+import { tokenVigente, TOKEN_REGEX, hashToken, filtroToken } from '@/lib/token-confirmacion'
+import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { claveCliente, comprobarLimite, VENTANA_DESTINO_MS } from '@/lib/rate-limit'
 import { siteUrlDe } from '@/lib/site-url'
+import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from '../cuerpo'
 import { entregarConfirmacion } from './entrega'
 
 // Un humano confirma una vez; estos topes solo frenan el abuso automatizado. El de la IP
@@ -12,6 +14,8 @@ import { entregarConfirmacion } from './entrega'
 // quien comparte IP (una oficina, una red móvil).
 const LIMITE_CONFIRMACION_IP = 10
 const LIMITE_CONFIRMACION_TOKEN = 5
+// El formulario manda solo `token=<uuid>`: unos 42 bytes. El tope deja margen y no más.
+const LIMITE_BYTES = 1_000
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
 function pagina(request, estado) {
@@ -27,9 +31,17 @@ export async function GET(request) {
     return pagina(request, 'invalido')
   }
 
+  // El tope por IP va antes de tocar Mongo, igual que en el POST.
+  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
+    limite: LIMITE_CONFIRMACION_IP,
+  })
+  if (!porIp.ok) {
+    return pagina(request, 'limite')
+  }
+
   try {
     await connectDB()
-    const doc = await ContactMessage.findOne({ token, confirmado: false })
+    const doc = await ContactMessage.findOne({ ...filtroToken(token), confirmado: false })
 
     if (!doc) {
       return pagina(request, 'usado')
@@ -52,10 +64,25 @@ export async function GET(request) {
 
 // El POST confirma: la acción la dispara la persona al pulsar el botón del formulario.
 export async function POST(request) {
+  // El tope por IP va antes de leer el cuerpo: una petición cortada no consume memoria
+  // ni toca Mongo. El de token necesita el valor, así que va después.
+  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
+    limite: LIMITE_CONFIRMACION_IP,
+  })
+  if (!porIp.ok) {
+    return pagina(request, 'limite')
+  }
+
   let token
   try {
-    token = (await request.formData()).get('token')
-  } catch {
+    const tipo = request.headers.get('content-type') || ''
+    if (!tipo.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+      return pagina(request, 'invalido')
+    }
+    const bruto = await leerCuerpoLimitado(request, LIMITE_BYTES)
+    token = new URLSearchParams(bruto).get('token')
+  } catch (err) {
+    if (err instanceof CuerpoDemasiadoGrande) return pagina(request, 'error')
     return pagina(request, 'invalido')
   }
 
@@ -64,15 +91,11 @@ export async function POST(request) {
     return pagina(request, 'invalido')
   }
 
-  // Los topes van antes de tocar Mongo: una petición cortada no escribe nada.
-  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
-    limite: LIMITE_CONFIRMACION_IP,
-  })
   const porToken = comprobarLimite(`confirmacion-token:${token}`, {
     limite: LIMITE_CONFIRMACION_TOKEN,
     ventanaMs: VENTANA_DESTINO_MS,
   })
-  if (!porIp.ok || !porToken.ok) {
+  if (!porToken.ok) {
     return pagina(request, 'limite')
   }
 
@@ -80,7 +103,7 @@ export async function POST(request) {
     // En producción, si falta NEXT_PUBLIC_SITE_URL, se falla antes de confirmar.
     const siteUrl = siteUrlDe(request)
     await connectDB()
-    const doc = await ContactMessage.findOne({ token, confirmado: false })
+    const doc = await ContactMessage.findOne({ ...filtroToken(token), confirmado: false })
 
     if (!doc) {
       return pagina(request, 'usado')
@@ -92,9 +115,17 @@ export async function POST(request) {
     }
 
     // confirmado:false en el update evita confirmar dos veces si llegan dos peticiones a la vez.
+    // Al confirmar, el mensaje pasa de 7 días a 12 meses de conservación. Un mensaje antiguo
+    // con el token en claro se migra aquí: se escribe el hash y se vacía el valor en claro.
     const confirmado = await ContactMessage.findOneAndUpdate(
       { _id: doc._id, confirmado: false },
-      { confirmado: true, confirmadoEn: new Date() },
+      {
+        confirmado: true,
+        confirmadoEn: new Date(),
+        vencimiento: vencimientoMensaje(doc.createdAt, true),
+        tokenHash: hashToken(token),
+        token: null,
+      },
       { new: true },
     )
 
@@ -114,7 +145,12 @@ export async function POST(request) {
     if (!entregado) {
       await ContactMessage.updateOne(
         { _id: confirmado._id },
-        { confirmado: false, confirmadoEn: null },
+        {
+          confirmado: false,
+          confirmadoEn: null,
+          // Vuelve a ser un mensaje sin confirmar: otra vez 7 días, no 12 meses.
+          vencimiento: vencimientoMensaje(confirmado.createdAt, false),
+        },
       )
       return pagina(request, 'error')
     }

@@ -10,7 +10,11 @@ const { reiniciarLimites } = await import('../lib/rate-limit.js')
 const { NOTIFY_EMAIL } = await import('./dobles/resend.mjs')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 
+const { createHash } = await import('node:crypto')
+
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const HASH = createHash('sha256').update(TOKEN).digest('hex')
+const DIA_MS = 24 * 60 * 60 * 1000
 
 beforeEach(() => {
   reiniciar()
@@ -119,15 +123,15 @@ test('el POST consume el token con una actualización atómica que exige confirm
 })
 
 test('si la entrega falla, reabre solo el token de ese mensaje', async () => {
-  preparar({ resultado: false })
+  const doc = preparar({ resultado: false })
   const respuesta = await POST(envio())
   assert.match(respuesta.headers.get('location'), /estado=error/)
   assert.equal(estado.actualizaciones.length, 1)
   assert.deepEqual(estado.actualizaciones[0].filtro, { _id: 'm1' })
-  assert.deepEqual(estado.actualizaciones[0].actualizacion, {
-    confirmado: false,
-    confirmadoEn: null,
-  })
+  const { vencimiento, ...resto } = estado.actualizaciones[0].actualizacion
+  assert.deepEqual(resto, { confirmado: false, confirmadoEn: null })
+  // Vuelve a sin confirmar: el vencimiento de 7 días, no el de 12 meses.
+  assert.equal(vencimiento.getTime(), doc.createdAt.getTime() + 7 * DIA_MS)
 })
 
 test('un segundo POST no confirma ni entrega dos veces', async () => {
@@ -196,4 +200,135 @@ test('el sexto POST al mismo token se corta sin tocar la base', async () => {
   assert.match(sexta.headers.get('location'), /estado=limite/)
   assert.equal(estado.consultas.length, 5)
   assert.equal(estado.entregas.length, 5)
+})
+
+// --- Vencimiento al confirmar -------------------------------------------------------
+
+test('al confirmar, el vencimiento se reescribe a 12 meses desde la recepción, en el mismo update', async () => {
+  // El token vale 7 días: se prueba con un mensaje reciente (fecha relativa a ahora).
+  const reciente = new Date(Date.now() - DIA_MS)
+  preparar({ createdAt: reciente })
+  await POST(envio())
+  assert.equal(estado.actualizacionesAtomica.length, 1)
+  const { vencimiento } = estado.actualizacionesAtomica[0].actualizacion
+  assert.ok(vencimiento instanceof Date)
+  const esperado = new Date(reciente)
+  esperado.setUTCMonth(esperado.getUTCMonth() + 12)
+  assert.equal(vencimiento.toISOString(), esperado.toISOString())
+})
+
+// --- Tope por IP en el GET ----------------------------------------------------------
+
+test('el GET corta por IP con la página de límite, sin consultar Mongo', async () => {
+  preparar()
+  for (let i = 0; i < 10; i += 1) {
+    const respuesta = await GET(peticion())
+    assert.match(respuesta.headers.get('location'), /estado=pendiente/, `petición ${i + 1}`)
+  }
+  assert.equal(estado.consultas.length, 10)
+  const undecima = await GET(peticion())
+  assert.match(undecima.headers.get('location'), /estado=limite/)
+  assert.equal(estado.consultas.length, 10, 'la petición cortada no consulta Mongo')
+})
+
+// --- Tope por IP antes de leer el cuerpo del POST ----------------------------------
+
+function peticionEspia() {
+  const lecturas = []
+  const base = envio()
+  const espia = {
+    url: base.url,
+    method: 'POST',
+    headers: base.headers,
+    get body() {
+      lecturas.push('body')
+      return base.body
+    },
+    formData() {
+      lecturas.push('formData')
+      return base.formData()
+    },
+    text() {
+      lecturas.push('text')
+      return base.text()
+    },
+  }
+  return { espia, lecturas }
+}
+
+test('el POST que se pasa del tope por IP no lee el cuerpo', async () => {
+  preparar()
+  // Diez peticiones con token mal formado gastan el tope por IP sin tocar el de token.
+  for (let i = 0; i < 10; i += 1) {
+    const respuesta = await POST(envio('no-es-un-uuid'))
+    assert.match(respuesta.headers.get('location'), /estado=invalido/, `petición ${i + 1}`)
+  }
+  const { espia, lecturas } = peticionEspia()
+  const respuesta = await POST(espia)
+  assert.match(respuesta.headers.get('location'), /estado=limite/)
+  assert.deepEqual(lecturas, [], 'no se ha tocado el cuerpo')
+  assert.equal(estado.consultas.length, 0)
+})
+
+test('un cuerpo por encima del tope devuelve la página de error, no un 500', async () => {
+  preparar()
+  const grande = new Request('https://always.test/api/contact/confirm', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: TOKEN, relleno: 'x'.repeat(5000) }).toString(),
+  })
+  const respuesta = await POST(grande)
+  assert.equal(respuesta.status, 303)
+  assert.match(respuesta.headers.get('location'), /estado=error/)
+  assert.equal(estado.consultas.length, 0)
+  assert.equal(estado.entregas.length, 0)
+})
+
+// --- Token hasheado -----------------------------------------------------------------
+
+test('un mensaje nuevo (solo tokenHash) se encuentra y se confirma con el token en claro del enlace', async () => {
+  const doc = preparar()
+  delete doc.token
+  doc.tokenHash = HASH
+  const respuesta = await POST(envio())
+  assert.match(respuesta.headers.get('location'), /estado=ok/)
+  assert.equal(estado.entregas.length, 1)
+  assert.equal(estado.actualizacionesAtomica[0].actualizacion.tokenHash, HASH)
+})
+
+test('un mensaje antiguo con token en claro y sin tokenHash se confirma y se migra', async () => {
+  const doc = preparar()
+  assert.equal(doc.tokenHash, undefined)
+  assert.equal(doc.token, TOKEN)
+  const respuesta = await POST(envio())
+  assert.match(respuesta.headers.get('location'), /estado=ok/)
+  const { actualizacion } = estado.actualizacionesAtomica[0]
+  assert.equal(actualizacion.tokenHash, HASH)
+  assert.equal(actualizacion.token, null, 'el valor en claro se vacía')
+})
+
+test('el GET encuentra también el mensaje antiguo con token en claro', async () => {
+  preparar()
+  const respuesta = await GET(peticion())
+  assert.match(respuesta.headers.get('location'), /estado=pendiente/)
+})
+
+test('la consulta busca por tokenHash, no solo por el token en claro', async () => {
+  preparar()
+  await GET(peticion())
+  const filtro = estado.consultas[0]
+  assert.ok(
+    filtro.$or.some((rama) => rama.tokenHash === HASH),
+    'tiene que buscar por el hash',
+  )
+  assert.equal(filtro.confirmado, false)
+})
+
+test('un token que no coincide con ningún hash ni token no encuentra nada', async () => {
+  const doc = preparar()
+  delete doc.token
+  doc.tokenHash = HASH
+  const otro = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const respuesta = await GET(peticion(otro))
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
 })

@@ -23,18 +23,28 @@ export function indiceTtlValido(indices = []) {
 }
 
 export async function conservarMensajes({ ContactMessage, escribir = false, log = console.log } = {}) {
+  // Los que no tienen vencimiento, los sin confirmar (pueden seguir a 12 meses) y los que
+  // aún guardan el token en claro. El plan decide cuáles necesitan cambio de verdad.
   const pendientes = await ContactMessage.find(
-    { vencimiento: null },
-    { createdAt: 1 },
+    {
+      $or: [
+        { vencimiento: null },
+        { confirmado: false },
+        { token: { $exists: true, $ne: null } },
+      ],
+    },
+    { createdAt: 1, confirmado: 1, vencimiento: 1, token: 1, tokenHash: 1 },
   ).lean()
   const plan = planRellenoVencimiento(pendientes)
+  const sinVencimiento = pendientes.filter((doc) => !doc.vencimiento).length
 
-  log(`Mensajes sin vencimiento: ${pendientes.length}`)
-  log(`Con fecha válida para rellenar: ${plan.length}`)
+  log(`Mensajes sin vencimiento: ${sinVencimiento}`)
+  log(`Con vencimiento a corregir o rellenar: ${plan.filter((c) => c.vencimiento).length}`)
+  log(`Con el token en claro por migrar a hash: ${plan.filter((c) => c.tokenHash).length}`)
 
   if (!escribir) {
     log('Simulación. Ejecuta con --aplicar para escribir.')
-    return { aplicado: false, ttl: null, plan, restantes: pendientes.length }
+    return { aplicado: false, ttl: null, plan, restantes: sinVencimiento }
   } else {
     // El índice va antes del relleno: si la creación falla, no se escriben fechas que
     // nada vaya a caducar y el script puede repetirse sin dejar trabajo a medias.
@@ -49,12 +59,29 @@ export async function conservarMensajes({ ContactMessage, escribir = false, log 
 
     if (plan.length > 0) {
       const resultado = await ContactMessage.bulkWrite(
-        plan.map(({ id, vencimiento }) => ({
-          updateOne: {
-            filter: { _id: id, vencimiento: null },
-            update: { $set: { vencimiento } },
-          },
-        })),
+        plan.map(({ id, vencimiento, vencimientoAnterior, tokenHash }) => {
+          const $set = {}
+          const update = { $set }
+          // Sin vencimiento: solo se rellena si sigue vacío. Corrección de un sin confirmar:
+          // solo si sigue sin confirmar y con el valor que se leyó (si lo confirmaron
+          // entretanto, ya tiene su vencimiento de 12 meses y no se pisa).
+          const filter = { _id: id }
+          if (vencimiento) {
+            $set.vencimiento = vencimiento
+            if (vencimientoAnterior) {
+              filter.vencimiento = vencimientoAnterior
+              filter.confirmado = false
+            } else {
+              filter.vencimiento = null
+            }
+          }
+          // Migración del token: se escribe el hash y solo entonces se vacía el claro.
+          if (tokenHash) {
+            $set.tokenHash = tokenHash
+            update.$unset = { token: 1 }
+          }
+          return { updateOne: { filter, update } }
+        }),
       )
       log(`Actualizados: ${resultado.modifiedCount}`)
     }

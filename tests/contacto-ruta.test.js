@@ -1,5 +1,6 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { POST } from '../app/api/contact/route.js'
 import { reiniciarLimites } from '../lib/rate-limit.js'
 import { reiniciar, estado } from './dobles/estado.mjs'
@@ -77,13 +78,26 @@ test('un alta correcta responde 201 y conserva la fila', async () => {
   assert.equal(estado.borrados.length, 0)
 })
 
-test('guarda el mensaje sin confirmar, con token y con vencimiento', async () => {
+test('guarda el mensaje sin confirmar, con tokenHash y con vencimiento a 7 días', async () => {
+  const antes = Date.now()
   await POST(peticion(valido({ kind: 'comment', about: 'campo-dither' })))
   const { datos } = estado.creados[0]
-  assert.match(datos.token, /^[0-9a-f-]{36}$/i)
+  assert.match(datos.tokenHash, /^[0-9a-f]{64}$/)
   assert.equal(datos.confirmado, undefined)
   assert.ok(datos.vencimiento instanceof Date)
+  assert.equal(datos.vencimiento.getTime() - datos.createdAt.getTime(), 7 * 24 * 60 * 60 * 1000)
+  assert.ok(datos.createdAt.getTime() >= antes)
   assert.equal(datos.kind, 'comment')
+})
+
+test('el token se guarda hasheado: el claro solo va en el enlace del correo', async () => {
+  await POST(peticion(valido()))
+  const { datos } = estado.creados[0]
+  assert.equal(datos.token, undefined, 'no se guarda el token en claro')
+  const enlace = estado.envios[0].html.match(/token=([0-9a-f-]{36})/i)
+  assert.ok(enlace, 'el correo lleva el token en claro')
+  assert.equal(datos.tokenHash, createHash('sha256').update(enlace[1]).digest('hex'))
+  assert.notEqual(datos.tokenHash, enlace[1])
 })
 
 test('el correo de verificación lleva el token y nada de lo que escribió la persona', async () => {

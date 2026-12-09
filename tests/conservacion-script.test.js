@@ -96,3 +96,31 @@ test('indiceTtlValido exige clave de vencimiento y expireAfterSeconds 0', () => 
   assert.equal(indiceTtlValido([{ key: { otro: 1 }, expireAfterSeconds: 0 }]), null)
   assert.equal(indiceTtlValido([]), null)
 })
+
+test('con --aplicar escribe el tokenHash y vacía el token en claro; sin --aplicar no escribe', async () => {
+  const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const mensajes = [
+    {
+      _id: 'viejo',
+      createdAt: creado,
+      confirmado: false,
+      vencimiento: new Date('2027-12-05T10:00:00Z'),
+      token: TOKEN,
+    },
+  ]
+  const simulado = modeloFalso({ mensajes })
+  const sim = await conservarMensajes({ ContactMessage: simulado, escribir: false, log: () => {} })
+  assert.equal(sim.plan[0].tokenHash.length, 64, 'la simulación calcula el hash')
+  assert.equal(simulado.registro.ops.length, 0)
+
+  const modelo = modeloFalso({ mensajes })
+  await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  const { filter, update } = modelo.registro.ops[0].updateOne
+  assert.equal(update.$set.tokenHash.length, 64)
+  assert.deepEqual(update.$unset, { token: 1 })
+  // El vencimiento largo se corrige a 7 días solo si el mensaje sigue sin confirmar.
+  assert.equal(update.$set.vencimiento.getTime(), creado.getTime() + 7 * 24 * 60 * 60 * 1000)
+  assert.equal(filter.confirmado, false)
+  assert.deepEqual(filter.vencimiento, new Date('2027-12-05T10:00:00Z'))
+})

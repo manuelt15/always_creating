@@ -7,7 +7,11 @@ let siguiente = 1
 
 function coincide(doc, filtro = {}) {
   if (!doc) return false
-  return Object.entries(filtro).every(([campo, valor]) => doc[campo] === valor)
+  return Object.entries(filtro).every(([campo, valor]) => {
+    // $or: basta con que cumpla una de las ramas, como en Mongo.
+    if (campo === '$or') return valor.some((rama) => coincide(doc, rama))
+    return doc[campo] === valor
+  })
 }
 
 const Modelo = {

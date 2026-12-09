@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { planRellenoVencimiento } from '../lib/conservacion-mensajes.js'
 
 test('rellena solo los mensajes sin vencimiento y con fecha válida', () => {
@@ -24,3 +25,50 @@ test('el plan es idempotente: lo ya rellenado no vuelve a entrar', () => {
   ]);
   assert.deepEqual(segunda, []);
 });
+
+// --- Vencimiento según el estado y migración del token ------------------------------
+
+const DIA_MS = 24 * 60 * 60 * 1000
+
+test('un mensaje sin vencimiento y sin confirmar se rellena a 7 días; confirmado, a 12 meses', () => {
+  const creado = new Date('2026-05-10T14:48:00.379Z')
+  const plan = planRellenoVencimiento([
+    { _id: 'sin', createdAt: creado, confirmado: false },
+    { _id: 'con', createdAt: creado, confirmado: true },
+  ])
+  assert.equal(plan.find((c) => c.id === 'sin').vencimiento.getTime(), creado.getTime() + 7 * DIA_MS)
+  assert.equal(plan.find((c) => c.id === 'con').vencimiento.toISOString(), '2027-05-10T14:48:00.379Z')
+})
+
+test('un mensaje sin confirmar que sigue a 12 meses se corrige a 7 días; uno confirmado no se toca', () => {
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const largo = new Date('2027-12-05T10:00:00Z')
+  const plan = planRellenoVencimiento([
+    { _id: 'sin', createdAt: creado, confirmado: false, vencimiento: largo },
+    { _id: 'con', createdAt: creado, confirmado: true, vencimiento: largo },
+  ])
+  assert.equal(plan.length, 1)
+  assert.equal(plan[0].id, 'sin')
+  assert.equal(plan[0].vencimiento.getTime(), creado.getTime() + 7 * DIA_MS)
+  assert.deepEqual(plan[0].vencimientoAnterior, largo)
+})
+
+test('el plan corregido es idempotente para los sin confirmar', () => {
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const plan = planRellenoVencimiento([
+    { _id: 'sin', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS) },
+  ])
+  assert.deepEqual(plan, [])
+})
+
+test('un mensaje con token en claro y sin tokenHash entra en el plan con el sha256', () => {
+  const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const plan = planRellenoVencimiento([
+    { _id: 'viejo', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), token: TOKEN },
+    { _id: 'ya', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), token: TOKEN, tokenHash: 'x' },
+  ])
+  assert.equal(plan.length, 1)
+  assert.equal(plan[0].id, 'viejo')
+  assert.equal(plan[0].tokenHash, createHash('sha256').update(TOKEN).digest('hex'))
+})
