@@ -138,4 +138,4 @@ node tools/generate-icons.mjs
 
 El sitio vive en Vercel. Antes de desplegar, define `MONGODB_URI`, `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `FROM_EMAIL` y `NOTIFY_EMAIL` en el panel del proyecto.
 
-La red de MongoDB Atlas debe permitir `0.0.0.0/0` en Network Access para que Vercel pueda conectar.
+En MongoDB Atlas, limita Network Access a las direcciones de salida de tu despliegue en Vercel (o a una lista concreta de IP que controles); consulta en Vercel qué direcciones usa tu plan, porque este repo no las fija. Evita `0.0.0.0/0`: abre la base a todo internet y la deja protegida solo por usuario y contraseña.

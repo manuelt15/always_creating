@@ -15,7 +15,7 @@ import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from './cuerpo'
 const LIMITE_BYTES = 10_000
 
 export async function POST(request) {
-  const limite = comprobarLimite(claveCliente(request, 'contacto'))
+  const limite = await comprobarLimite(claveCliente(request, 'contacto'))
   if (!limite.ok) {
     return NextResponse.json(
       { error: 'Too many requests' },
@@ -63,7 +63,7 @@ export async function POST(request) {
     // El correo de verificación sale a la dirección que nombre el cuerpo. Además del
     // límite por IP, se limita cada destinatario y el total de la instancia para que
     // nadie use el sitio como altavoz contra direcciones ajenas.
-    const destino = comprobarLimite(claveDestino(limpio.email), {
+    const destino = await comprobarLimite(claveDestino(limpio.email), {
       limite: LIMITE_POR_DESTINO,
       ventanaMs: VENTANA_DESTINO_MS,
     })
@@ -74,7 +74,7 @@ export async function POST(request) {
       )
     }
 
-    const global = comprobarLimite('contacto:global', {
+    const global = await comprobarLimite('contacto:global', {
       limite: LIMITE_GLOBAL,
       ventanaMs: VENTANA_GLOBAL_MS,
     })

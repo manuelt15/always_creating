@@ -16,9 +16,9 @@ const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const HASH = createHash('sha256').update(TOKEN).digest('hex')
 const DIA_MS = 24 * 60 * 60 * 1000
 
-beforeEach(() => {
+beforeEach(async () => {
   reiniciar()
-  reiniciarLimites()
+  await reiniciarLimites()
 })
 
 function preparar({ resultado = true, createdAt = new Date() } = {}) {

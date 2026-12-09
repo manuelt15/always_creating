@@ -37,6 +37,9 @@ yarn-error.log*
 !/scripts/conservacion-mensajes.mjs
 !/scripts/mutaciones.mjs
 
+# volcados de la migración del cuaderno (llevan datos personales; caducan a los 30 días)
+/.copias-migracion/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

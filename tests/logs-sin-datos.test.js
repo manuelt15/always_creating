@@ -12,9 +12,9 @@ const { reiniciarLimites } = await import('../lib/rate-limit.js')
 
 const TOKEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 
-beforeEach(() => {
+beforeEach(async () => {
   reiniciar()
-  reiniciarLimites()
+  await reiniciarLimites()
 })
 
 function espiarErrores() {

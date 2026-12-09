@@ -4,6 +4,10 @@
 export const estado = {
   // mongoose
   conectado: false,
+  // colecciones en memoria (nombre -> Map de _id a documento), índices creados y fallo a inyectar
+  colecciones: new Map(),
+  indices: [],
+  falloMongo: null,
   // modelo ContactMessage
   doc: null,
   confirmado: null,
@@ -28,6 +32,9 @@ export const estado = {
 
 export function reiniciar() {
   estado.conectado = false
+  estado.colecciones = new Map()
+  estado.indices = []
+  estado.falloMongo = null
   estado.doc = null
   estado.confirmado = null
   estado.creados = []

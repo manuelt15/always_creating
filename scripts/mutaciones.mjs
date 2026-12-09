@@ -188,8 +188,8 @@ const MUTANTES = [
     id: 'global-default',
     file: 'app/api/contact/route.js',
     desc: 'el global usa el limite por defecto (5)',
-    old: "    const global = comprobarLimite('contacto:global', {\n      limite: LIMITE_GLOBAL,\n      ventanaMs: VENTANA_GLOBAL_MS,\n    })",
-    new: "    const global = comprobarLimite('contacto:global')",
+    old: "    const global = await comprobarLimite('contacto:global', {\n      limite: LIMITE_GLOBAL,\n      ventanaMs: VENTANA_GLOBAL_MS,\n    })",
+    new: "    const global = await comprobarLimite('contacto:global')",
   },
   {
     id: 'global-limit-1000',

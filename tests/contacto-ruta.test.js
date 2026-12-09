@@ -5,9 +5,9 @@ import { POST } from '../app/api/contact/route.js'
 import { reiniciarLimites } from '../lib/rate-limit.js'
 import { reiniciar, estado } from './dobles/estado.mjs'
 
-beforeEach(() => {
+beforeEach(async () => {
   reiniciar()
-  reiniciarLimites()
+  await reiniciarLimites()
 })
 
 const peticion = (body, { ip = '1.1.1.1', texto } = {}) =>

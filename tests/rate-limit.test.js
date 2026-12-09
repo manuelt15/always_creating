@@ -1,4 +1,5 @@
-import { test, mock } from 'node:test'
+import { test, mock, beforeEach } from 'node:test'
+import { reiniciar, estado } from './dobles/estado.mjs'
 import assert from 'node:assert/strict'
 import {
   claveCliente,
@@ -11,44 +12,45 @@ import {
   VENTANA_DESTINO_MS,
 } from '../lib/rate-limit.js'
 
-test('la primera peticion pasa y la sexta se corta', () => {
-  reiniciarLimites()
+beforeEach(async () => {
+  reiniciar()
+  await reiniciarLimites()
+})
+
+test('la primera peticion pasa y la sexta se corta', async () => {
   for (let i = 0; i < 5; i += 1) {
-    assert.equal(comprobarLimite('prueba').ok, true)
+    assert.equal((await comprobarLimite('prueba')).ok, true)
   }
-  const bloqueada = comprobarLimite('prueba')
+  const bloqueada = await comprobarLimite('prueba')
   assert.equal(bloqueada.ok, false)
   assert.ok(bloqueada.reintentarEn > 0)
 })
 
-test('el limite es por clave, no global', () => {
-  reiniciarLimites()
-  for (let i = 0; i < 5; i += 1) comprobarLimite('a')
-  assert.equal(comprobarLimite('a').ok, false)
-  assert.equal(comprobarLimite('b').ok, true)
+test('el limite es por clave, no global', async () => {
+  for (let i = 0; i < 5; i += 1) await comprobarLimite('a')
+  assert.equal((await comprobarLimite('a')).ok, false)
+  assert.equal((await comprobarLimite('b')).ok, true)
 })
 
-test('el tope global es de 40 por hora: el 41 se corta', () => {
-  reiniciarLimites()
+test('el tope global es de 40 por hora: el 41 se corta', async () => {
   const opciones = { limite: LIMITE_GLOBAL, ventanaMs: VENTANA_GLOBAL_MS }
   for (let i = 0; i < 40; i += 1) {
-    assert.equal(comprobarLimite('contacto:global', opciones).ok, true, `petición ${i + 1}`)
+    assert.equal((await comprobarLimite('contacto:global', opciones)).ok, true, `petición ${i + 1}`)
   }
-  assert.equal(comprobarLimite('contacto:global', opciones).ok, false)
+  assert.equal((await comprobarLimite('contacto:global', opciones)).ok, false)
 })
 
-test('la ventana del destinatario es de una hora, no de diez minutos', () => {
-  reiniciarLimites()
+test('la ventana del destinatario es de una hora, no de diez minutos', async () => {
   mock.timers.enable({ apis: ['Date'] })
   try {
     const clave = claveDestino('ana@example.com')
     const opciones = { limite: LIMITE_POR_DESTINO, ventanaMs: VENTANA_DESTINO_MS }
-    assert.equal(comprobarLimite(clave, opciones).ok, true)
-    assert.equal(comprobarLimite(clave, opciones).ok, true)
-    assert.equal(comprobarLimite(clave, opciones).ok, false)
+    assert.equal((await comprobarLimite(clave, opciones)).ok, true)
+    assert.equal((await comprobarLimite(clave, opciones)).ok, true)
+    assert.equal((await comprobarLimite(clave, opciones)).ok, false)
     mock.timers.tick(11 * 60 * 1000)
     assert.equal(
-      comprobarLimite(clave, opciones).ok,
+      (await comprobarLimite(clave, opciones)).ok,
       false,
       'a los 11 minutos sigue dentro de la hora y no se reinicia',
     )
@@ -58,11 +60,10 @@ test('la ventana del destinatario es de una hora, no de diez minutos', () => {
 })
 
 test('la ventana se reinicia al expirar', async () => {
-  reiniciarLimites()
-  assert.equal(comprobarLimite('ventana', { limite: 1, ventanaMs: 1 }).ok, true)
-  assert.equal(comprobarLimite('ventana', { limite: 1, ventanaMs: 1 }).ok, false)
+  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, true)
+  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, false)
   await new Promise((r) => setTimeout(r, 5))
-  assert.equal(comprobarLimite('ventana', { limite: 1, ventanaMs: 1 }).ok, true)
+  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, true)
 })
 
 test('la clave sale del último salto de x-forwarded-for, no del que escribe el cliente', () => {

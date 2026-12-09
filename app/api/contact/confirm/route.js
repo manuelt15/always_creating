@@ -32,7 +32,7 @@ export async function GET(request) {
   }
 
   // El tope por IP va antes de tocar Mongo, igual que en el POST.
-  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
+  const porIp = await comprobarLimite(claveCliente(request, 'confirmacion'), {
     limite: LIMITE_CONFIRMACION_IP,
   })
   if (!porIp.ok) {
@@ -66,7 +66,7 @@ export async function GET(request) {
 export async function POST(request) {
   // El tope por IP va antes de leer el cuerpo: una petición cortada no consume memoria
   // ni toca Mongo. El de token necesita el valor, así que va después.
-  const porIp = comprobarLimite(claveCliente(request, 'confirmacion'), {
+  const porIp = await comprobarLimite(claveCliente(request, 'confirmacion'), {
     limite: LIMITE_CONFIRMACION_IP,
   })
   if (!porIp.ok) {
@@ -91,7 +91,7 @@ export async function POST(request) {
     return pagina(request, 'invalido')
   }
 
-  const porToken = comprobarLimite(`confirmacion-token:${token}`, {
+  const porToken = await comprobarLimite(`confirmacion-token:${token}`, {
     limite: LIMITE_CONFIRMACION_TOKEN,
     ventanaMs: VENTANA_DESTINO_MS,
   })
