@@ -66,9 +66,41 @@ test('un mensaje con token en claro y sin tokenHash entra en el plan con el sha2
   const creado = new Date('2026-12-05T10:00:00Z')
   const plan = planRellenoVencimiento([
     { _id: 'viejo', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), token: TOKEN },
-    { _id: 'ya', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), token: TOKEN, tokenHash: 'x' },
+    { _id: 'ya', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), token: null, tokenHash: 'x' },
   ])
   assert.equal(plan.length, 1)
   assert.equal(plan[0].id, 'viejo')
   assert.equal(plan[0].tokenHash, createHash('sha256').update(TOKEN).digest('hex'))
+})
+
+// --- Filas con tokenHash y token a la vez (migración a medias) -----------------------
+
+test('una fila con tokenHash y token en claro entra en el plan solo para vaciar el claro', () => {
+  const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const HASH = createHash('sha256').update(TOKEN).digest('hex')
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const plan = planRellenoVencimiento([
+    {
+      _id: 'a-medias',
+      createdAt: creado,
+      confirmado: false,
+      vencimiento: new Date(creado.getTime() + 7 * DIA_MS),
+      tokenHash: HASH,
+      token: TOKEN,
+    },
+    // Ya limpia: ni claro ni nada que cambiar.
+    { _id: 'limpia', createdAt: creado, confirmado: false, vencimiento: new Date(creado.getTime() + 7 * DIA_MS), tokenHash: HASH, token: null },
+  ])
+  assert.deepEqual(plan, [{ id: 'a-medias', limpiarToken: true }])
+})
+
+test('si el tokenHash guardado no corresponde al token en claro, el plan lo reescribe', () => {
+  const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const HASH = createHash('sha256').update(TOKEN).digest('hex')
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const [cambio] = planRellenoVencimiento([
+    { _id: 'x', createdAt: creado, confirmado: true, vencimiento: new Date('2027-12-05T10:00:00Z'), tokenHash: 'otro', token: TOKEN },
+  ])
+  assert.equal(cambio.tokenHash, HASH)
+  assert.equal(cambio.vencimiento, undefined, 'el vencimiento ya era correcto')
 })

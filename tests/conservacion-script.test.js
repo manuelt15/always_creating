@@ -1,10 +1,50 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import {
   aplicar,
   conservarMensajes,
   indiceTtlValido,
+  OPCIONES_CONEXION,
 } from '../scripts/conservacion-mensajes.mjs'
+
+// Las pruebas fijan «ahora» para no depender del reloj: ningún mensaje de abajo está vencido.
+const AHORA = new Date('2026-12-06T00:00:00Z')
+
+// Evalúa un filtro de Mongo contra un documento, con los operadores que usa el script:
+// igualdad (null casa con ausente), $or, $exists y $ne. Lo que no entiende, lanza: un doble
+// que ignora el filtro dejaría pasar cualquier consulta.
+function casa(doc, filtro) {
+  return Object.entries(filtro).every(([campo, condicion]) => {
+    if (campo === '$or') return condicion.some((rama) => casa(doc, rama))
+    const real = doc[campo]
+    if (condicion !== null && typeof condicion === 'object' && !(condicion instanceof Date)) {
+      return Object.entries(condicion).every(([operador, esperado]) => {
+        if (operador === '$exists') return (real !== undefined) === esperado
+        if (operador === '$ne') return esperado === null ? real != null : real !== esperado
+        throw new Error(`El doble no soporta ${operador}`)
+      })
+    }
+    if (condicion === null) return real === null || real === undefined
+    return real === condicion
+  })
+}
+
+// Simula la fase de simulación previa que exige --aplicar.
+async function simular(modelo) {
+  return conservarMensajes({ ContactMessage: modelo, escribir: false, log: () => {}, ahora: AHORA })
+}
+async function aplicarConSimulacion(modelo, extra = {}) {
+  const simulacionPrevia = await simular(modelo)
+  return conservarMensajes({
+    ContactMessage: modelo,
+    escribir: true,
+    simulacionPrevia,
+    log: () => {},
+    ahora: AHORA,
+    ...extra,
+  })
+}
 
 function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice = true } = {}) {
   const registro = {
@@ -12,6 +52,8 @@ function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice =
     indices: [...indicesIniciales],
     ops: [],
     restantes: 0,
+    filtros: [],
+    devueltos: null,
   }
   const docs = mensajes ?? [
     { _id: 'antiguo', createdAt: new Date('2026-05-10T14:48:00.379Z') },
@@ -20,8 +62,11 @@ function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice =
 
   return {
     registro,
-    find() {
-      return { lean: async () => docs }
+    find(filtro = {}) {
+      const devueltos = docs.filter((doc) => casa(doc, filtro))
+      registro.filtros.push(filtro)
+      registro.devueltos = devueltos.map((doc) => doc._id)
+      return { lean: async () => devueltos }
     },
     async createIndexes() {
       registro.eventos.push('indice')
@@ -50,7 +95,7 @@ function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice =
 test('sin --aplicar el script es una simulación y no escribe', async () => {
   assert.equal(aplicar, false)
   const modelo = modeloFalso()
-  const resultado = await conservarMensajes({ ContactMessage: modelo, escribir: false, log: () => {} })
+  const resultado = await simular(modelo)
   assert.equal(resultado.aplicado, false)
   assert.deepEqual(modelo.registro.eventos, [])
   assert.equal(modelo.registro.ops.length, 0)
@@ -58,7 +103,7 @@ test('sin --aplicar el script es una simulación y no escribe', async () => {
 
 test('crea y verifica el índice TTL antes del bulkWrite', async () => {
   const modelo = modeloFalso()
-  const resultado = await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  const resultado = await aplicarConSimulacion(modelo)
   assert.ok(resultado.ttl, 'el índice tiene que existir antes de rellenar')
   assert.equal(resultado.ttl.name, 'vencimiento_1')
   assert.deepEqual(modelo.registro.eventos, ['indice', 'bulkWrite'])
@@ -66,7 +111,7 @@ test('crea y verifica el índice TTL antes del bulkWrite', async () => {
 
 test('el bulkWrite no pisa un vencimiento ya puesto', async () => {
   const modelo = modeloFalso()
-  await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  await aplicarConSimulacion(modelo)
   assert.deepEqual(modelo.registro.ops[0].updateOne.filter, {
     _id: 'antiguo',
     vencimiento: null,
@@ -76,7 +121,7 @@ test('el bulkWrite no pisa un vencimiento ya puesto', async () => {
 
 test('si el índice no se crea, no rellena nada', async () => {
   const modelo = modeloFalso({ creaIndice: false })
-  const resultado = await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  const resultado = await aplicarConSimulacion(modelo)
   assert.equal(resultado.ttl, null)
   assert.deepEqual(modelo.registro.eventos, ['indice'])
   assert.equal(modelo.registro.ops.length, 0)
@@ -84,7 +129,7 @@ test('si el índice no se crea, no rellena nada', async () => {
 
 test('un índice TTL distinto de expireAfterSeconds 0 no vale', async () => {
   const modelo = modeloFalso({ expira: 3600 })
-  const resultado = await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  const resultado = await aplicarConSimulacion(modelo)
   assert.equal(resultado.ttl, null)
   assert.deepEqual(modelo.registro.eventos, ['indice'])
   assert.equal(modelo.registro.ops.length, 0)
@@ -110,12 +155,12 @@ test('con --aplicar escribe el tokenHash y vacía el token en claro; sin --aplic
     },
   ]
   const simulado = modeloFalso({ mensajes })
-  const sim = await conservarMensajes({ ContactMessage: simulado, escribir: false, log: () => {} })
+  const sim = await simular(simulado)
   assert.equal(sim.plan[0].tokenHash.length, 64, 'la simulación calcula el hash')
   assert.equal(simulado.registro.ops.length, 0)
 
   const modelo = modeloFalso({ mensajes })
-  await conservarMensajes({ ContactMessage: modelo, escribir: true, log: () => {} })
+  await aplicarConSimulacion(modelo)
   const { filter, update } = modelo.registro.ops[0].updateOne
   assert.equal(update.$set.tokenHash.length, 64)
   assert.deepEqual(update.$unset, { token: 1 })
@@ -123,4 +168,124 @@ test('con --aplicar escribe el tokenHash y vacía el token en claro; sin --aplic
   assert.equal(update.$set.vencimiento.getTime(), creado.getTime() + 7 * 24 * 60 * 60 * 1000)
   assert.equal(filter.confirmado, false)
   assert.deepEqual(filter.vencimiento, new Date('2027-12-05T10:00:00Z'))
+})
+
+// --- La consulta del script: qué documentos devuelve --------------------------------
+
+test('la consulta devuelve los sin vencimiento, los sin confirmar y los del token en claro; nada más', async () => {
+  const mensajes = [
+    { _id: 'sin-vencimiento', createdAt: new Date('2026-12-01T00:00:00Z'), confirmado: true },
+    { _id: 'vencimiento-null', createdAt: new Date('2026-12-01T00:00:00Z'), confirmado: true, vencimiento: null },
+    { _id: 'sin-confirmar', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: false, vencimiento: new Date('2026-12-12T00:00:00Z'), tokenHash: 'h' },
+    { _id: 'token-en-claro', createdAt: new Date('2026-12-01T00:00:00Z'), confirmado: true, vencimiento: new Date('2027-12-01T00:00:00Z'), token: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' },
+    // Fuera de la consulta: confirmados, con vencimiento y sin token en claro.
+    { _id: 'limpio', createdAt: new Date('2026-12-01T00:00:00Z'), confirmado: true, vencimiento: new Date('2027-12-01T00:00:00Z'), tokenHash: 'h' },
+    { _id: 'token-null', createdAt: new Date('2026-12-01T00:00:00Z'), confirmado: true, vencimiento: new Date('2027-12-01T00:00:00Z'), tokenHash: 'h', token: null },
+  ]
+  const modelo = modeloFalso({ mensajes })
+  await simular(modelo)
+  assert.deepEqual(modelo.registro.devueltos, [
+    'sin-vencimiento',
+    'vencimiento-null',
+    'sin-confirmar',
+    'token-en-claro',
+  ])
+})
+
+test('un mensaje con tokenHash y token a la vez se limpia con --aplicar sin tocar el vencimiento', async () => {
+  const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const creado = new Date('2026-12-05T10:00:00Z')
+  const vence = new Date(creado.getTime() + 7 * 24 * 60 * 60 * 1000)
+  const modelo = modeloFalso({
+    mensajes: [
+      { _id: 'a-medias', createdAt: creado, confirmado: false, vencimiento: vence, tokenHash: createHash('sha256').update(TOKEN).digest('hex'), token: TOKEN },
+    ],
+  })
+  const sim = await simular(modelo)
+  assert.equal(sim.plan.length, 1)
+  assert.equal(modelo.registro.ops.length, 0, 'la simulación no escribe')
+  await aplicarConSimulacion(modelo)
+  const { filter, update } = modelo.registro.ops[0].updateOne
+  assert.deepEqual(update.$unset, { token: 1 })
+  assert.equal(update.$set.vencimiento, undefined)
+  assert.equal(update.$set.tokenHash, undefined)
+  assert.equal(filter._id, 'a-medias')
+})
+
+// --- Conexión: la simulación no escribe esquema --------------------------------------
+
+test('la conexión desactiva autoIndex y autoCreate: Mongoose no crea ni índices ni colecciones', () => {
+  assert.equal(OPCIONES_CONEXION.autoIndex, false)
+  assert.equal(OPCIONES_CONEXION.autoCreate, false)
+})
+
+// --- --aplicar exige simulación previa y ningún mensaje ya vencido -------------------
+
+test('--aplicar sin simulación previa en la misma ejecución se niega y no toca nada', async () => {
+  const modelo = modeloFalso()
+  const lineas = []
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo,
+    escribir: true,
+    log: (linea) => lineas.push(linea),
+    ahora: AHORA,
+  })
+  assert.equal(resultado.aplicado, false)
+  assert.equal(resultado.error, 'sin-simulacion')
+  assert.deepEqual(modelo.registro.eventos, [])
+  assert.equal(modelo.registro.ops.length, 0)
+  assert.match(lineas.join('\n'), /simulaci/i)
+})
+
+test('una simulación ya aplicada no vale como simulación previa', async () => {
+  const modelo = modeloFalso()
+  const aplicada = await aplicarConSimulacion(modelo)
+  assert.equal(aplicada.aplicado, true)
+  const otro = modeloFalso()
+  const resultado = await conservarMensajes({
+    ContactMessage: otro,
+    escribir: true,
+    simulacionPrevia: aplicada,
+    log: () => {},
+    ahora: AHORA,
+  })
+  assert.equal(resultado.error, 'sin-simulacion')
+  assert.deepEqual(otro.registro.eventos, [])
+})
+
+test('si el plan trae mensajes ya vencidos, --aplicar cuenta, lo dice y no toca nada', async () => {
+  const mensajes = [
+    // Sin confirmar de hace 20 días: su vencimiento corregido (7 días) ya pasó.
+    { _id: 'vencido-1', createdAt: new Date('2026-11-16T00:00:00Z'), confirmado: false },
+    { _id: 'vencido-2', createdAt: new Date('2026-11-10T00:00:00Z'), confirmado: false },
+    { _id: 'vigente', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: false },
+  ]
+  const modelo = modeloFalso({ mensajes })
+  const lineas = []
+  const sim = await conservarMensajes({ ContactMessage: modelo, escribir: false, log: () => {}, ahora: AHORA })
+  assert.equal(sim.vencidos, 2)
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo,
+    escribir: true,
+    simulacionPrevia: sim,
+    log: (linea) => lineas.push(linea),
+    ahora: AHORA,
+  })
+  assert.equal(resultado.aplicado, false)
+  assert.equal(resultado.error, 'vencidos')
+  assert.equal(resultado.vencidos, 2)
+  assert.deepEqual(modelo.registro.eventos, [], 'ni índice ni escritura')
+  assert.equal(modelo.registro.ops.length, 0)
+  assert.match(lineas.join('\n'), /Hay 2 mensajes ya vencidos/)
+})
+
+test('un vencimiento que cae justo en este instante cuenta como vencido', async () => {
+  // Sin confirmar, creado exactamente 7 días antes de «ahora»: vence en el mismo instante.
+  const creado = new Date(AHORA.getTime() - 7 * 24 * 60 * 60 * 1000)
+  const modelo = modeloFalso({ mensajes: [{ _id: 'justo', createdAt: creado, confirmado: false }] })
+  const sim = await simular(modelo)
+  assert.equal(sim.vencidos, 1)
+  // Un milisegundo después de «ahora» ya no.
+  const vigente = modeloFalso({ mensajes: [{ _id: 'casi', createdAt: new Date(creado.getTime() + 1), confirmado: false }] })
+  assert.equal((await simular(vigente)).vencidos, 0)
 })

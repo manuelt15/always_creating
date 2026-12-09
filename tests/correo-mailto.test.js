@@ -61,3 +61,16 @@ test('una dirección normal se enlaza igual que antes (con @ legible)', () => {
   })
   assert.equal(html.match(/href="mailto:ana@example\.com"/g).length, 2)
 })
+
+test('el href del mailto escapa también el HTML: el apóstrofo de una dirección legítima sale como entidad', () => {
+  const html = contactNotificationEmail({
+    name: 'Ana',
+    email: "o'brien@example.ie",
+    kind: 'idea',
+    about: null,
+    message: 'Hola',
+    siteUrl: 'https://example.com',
+  })
+  const hrefs = [...html.matchAll(/href="mailto:([^"]*)"/g)].map((m) => m[1])
+  assert.deepEqual(hrefs, ['o&#39;brien@example.ie', 'o&#39;brien@example.ie'])
+})

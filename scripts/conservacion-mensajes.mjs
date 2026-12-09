@@ -12,6 +12,15 @@ import { planRellenoVencimiento } from '../lib/conservacion-mensajes.js'
 
 export const aplicar = process.argv.includes('--aplicar')
 
+// La simulación no debe escribir nada, ni siquiera esquema: autoIndex evita los índices al
+// conectar y autoCreate evita el createCollection que Mongoose lanza por cada modelo.
+// Con --aplicar el índice se pide de forma explícita.
+export const OPCIONES_CONEXION = {
+  serverSelectionTimeoutMS: 10_000,
+  autoIndex: false,
+  autoCreate: false,
+}
+
 // El índice del modelo se declara con expireAfterSeconds 0. Cualquier otro valor deja los
 // documentos sin caducar (o caduca antes de tiempo), así que no basta con que exista.
 export function indiceTtlValido(indices = []) {
@@ -22,7 +31,13 @@ export function indiceTtlValido(indices = []) {
   )
 }
 
-export async function conservarMensajes({ ContactMessage, escribir = false, log = console.log } = {}) {
+export async function conservarMensajes({
+  ContactMessage,
+  escribir = false,
+  log = console.log,
+  simulacionPrevia = null,
+  ahora = new Date(),
+} = {}) {
   // Los que no tienen vencimiento, los sin confirmar (pueden seguir a 12 meses) y los que
   // aún guardan el token en claro. El plan decide cuáles necesitan cambio de verdad.
   const pendientes = await ContactMessage.find(
@@ -37,15 +52,32 @@ export async function conservarMensajes({ ContactMessage, escribir = false, log 
   ).lean()
   const plan = planRellenoVencimiento(pendientes)
   const sinVencimiento = pendientes.filter((doc) => !doc.vencimiento).length
+  // Un vencimiento que ya pasó haría que el índice TTL borrara el mensaje en cuanto se escriba.
+  const vencidos = plan.filter((c) => c.vencimiento && c.vencimiento.getTime() <= ahora.getTime()).length
 
   log(`Mensajes sin vencimiento: ${sinVencimiento}`)
   log(`Con vencimiento a corregir o rellenar: ${plan.filter((c) => c.vencimiento).length}`)
   log(`Con el token en claro por migrar a hash: ${plan.filter((c) => c.tokenHash).length}`)
+  log(`Con el token en claro por vaciar (hash ya correcto): ${plan.filter((c) => c.limpiarToken).length}`)
+  log(`Mensajes ya vencidos en el plan: ${vencidos}`)
 
   if (!escribir) {
     log('Simulación. Ejecuta con --aplicar para escribir.')
-    return { aplicado: false, ttl: null, plan, restantes: sinVencimiento }
+    return { aplicado: false, simulacion: true, ttl: null, plan, restantes: sinVencimiento, vencidos }
   } else {
+    // Con --aplicar, antes de tocar nada: la simulación de esta misma ejecución y ningún
+    // mensaje que el índice TTL fuera a borrar al instante.
+    if (!simulacionPrevia || simulacionPrevia.simulacion !== true) {
+      log('--aplicar exige haber corrido la simulación en esta misma ejecución. No se escribe nada.')
+      return { aplicado: false, ttl: null, plan, vencidos, error: 'sin-simulacion' }
+    }
+    if (vencidos > 0) {
+      log(
+        `Hay ${vencidos} mensajes ya vencidos: escribir su vencimiento los borraría al instante. ` +
+          'No se escribe nada; revisa antes si deben conservarse.',
+      )
+      return { aplicado: false, ttl: null, plan, vencidos, error: 'vencidos' }
+    }
     // El índice va antes del relleno: si la creación falla, no se escriben fechas que
     // nada vaya a caducar y el script puede repetirse sin dejar trabajo a medias.
     await ContactMessage.createIndexes()
@@ -59,7 +91,7 @@ export async function conservarMensajes({ ContactMessage, escribir = false, log 
 
     if (plan.length > 0) {
       const resultado = await ContactMessage.bulkWrite(
-        plan.map(({ id, vencimiento, vencimientoAnterior, tokenHash }) => {
+        plan.map(({ id, vencimiento, vencimientoAnterior, tokenHash, limpiarToken }) => {
           const $set = {}
           const update = { $set }
           // Sin vencimiento: solo se rellena si sigue vacío. Corrección de un sin confirmar:
@@ -78,6 +110,9 @@ export async function conservarMensajes({ ContactMessage, escribir = false, log 
           // Migración del token: se escribe el hash y solo entonces se vacía el claro.
           if (tokenHash) {
             $set.tokenHash = tokenHash
+            update.$unset = { token: 1 }
+          } else if (limpiarToken) {
+            // El hash ya está bien: solo se vacía el claro, sin recalcular nada.
             update.$unset = { token: 1 }
           }
           return { updateOne: { filter, update } }
@@ -100,17 +135,16 @@ async function principal() {
   }
 
   try {
-    await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 10_000,
-      // La simulación no debe escribir nada, ni siquiera índices: Mongoose los crea al
-      // conectar si autoIndex está activo. Con --aplicar se piden de forma explícita.
-      autoIndex: false,
-    })
+    await mongoose.connect(process.env.MONGODB_URI, OPCIONES_CONEXION)
+    // La simulación va siempre primero, también con --aplicar: la escritura la exige.
+    const simulacion = await conservarMensajes({ ContactMessage: ModeloContacto, escribir: false })
+    if (!aplicar) return
     const resultado = await conservarMensajes({
       ContactMessage: ModeloContacto,
-      escribir: aplicar,
+      escribir: true,
+      simulacionPrevia: simulacion,
     })
-    if (aplicar && (!resultado.ttl || resultado.restantes > 0)) process.exitCode = 1
+    if (resultado.error || !resultado.ttl || resultado.restantes > 0) process.exitCode = 1
   } catch (err) {
     console.error('Conservación:', err.message)
     process.exitCode = 1

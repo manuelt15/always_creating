@@ -5,12 +5,32 @@ import estado from './estado.mjs'
 
 let siguiente = 1
 
+const esOperador = (valor) =>
+  valor !== null && typeof valor === 'object' && !(valor instanceof Date) &&
+  Object.keys(valor).some((clave) => clave.startsWith('$'))
+
+const comoNumero = (valor) => (valor instanceof Date ? valor.getTime() : valor)
+
+// Igualdad y los operadores que usan las rutas ($gt, $ne, $exists). null casa con ausente.
+function coincideCampo(real, valor) {
+  if (!esOperador(valor)) {
+    if (valor === null) return real === null || real === undefined
+    return real === valor
+  }
+  return Object.entries(valor).every(([operador, esperado]) => {
+    if (operador === '$gt') return real != null && comoNumero(real) > comoNumero(esperado)
+    if (operador === '$ne') return esperado === null ? real != null : real !== esperado
+    if (operador === '$exists') return (real !== undefined) === esperado
+    throw new Error(`El doble no soporta ${operador}`)
+  })
+}
+
 function coincide(doc, filtro = {}) {
   if (!doc) return false
   return Object.entries(filtro).every(([campo, valor]) => {
     // $or: basta con que cumpla una de las ramas, como en Mongo.
     if (campo === '$or') return valor.some((rama) => coincide(doc, rama))
-    return doc[campo] === valor
+    return coincideCampo(doc[campo], valor)
   })
 }
 
@@ -26,7 +46,13 @@ const Modelo = {
   async findOne(filtro) {
     if (estado.falloFindOne) throw estado.falloFindOne
     estado.consultas.push(filtro)
-    return coincide(estado.doc, filtro) ? estado.doc : null
+    if (!coincide(estado.doc, filtro)) return null
+    // Con el gancho, el llamador recibe una copia y el gancho puede cambiar el documento
+    // «de la base» después: la carrera entre leer y actualizar.
+    if (!estado.despuesDeFindOne) return estado.doc
+    const leido = { ...estado.doc }
+    estado.despuesDeFindOne(estado.doc)
+    return leido
   },
 
   async findOneAndUpdate(filtro, actualizacion, opciones) {

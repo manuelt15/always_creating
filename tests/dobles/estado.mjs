@@ -14,6 +14,7 @@ export const estado = {
   creados: [],
   falloCreate: null,
   falloFindOne: null,
+  despuesDeFindOne: null,
   consultas: [],
   actualizaciones: [],
   actualizacionesAtomica: [],
@@ -40,6 +41,7 @@ export function reiniciar() {
   estado.creados = []
   estado.falloCreate = null
   estado.falloFindOne = null
+  estado.despuesDeFindOne = null
   estado.consultas = []
   estado.actualizaciones = []
   estado.actualizacionesAtomica = []

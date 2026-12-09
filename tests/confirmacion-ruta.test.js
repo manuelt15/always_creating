@@ -115,10 +115,10 @@ test('el POST consume el token con una actualización atómica que exige confirm
   preparar()
   await POST(envio())
   assert.equal(estado.actualizacionesAtomica.length, 1)
-  assert.deepEqual(estado.actualizacionesAtomica[0].filtro, {
-    _id: 'm1',
-    confirmado: false,
-  })
+  const { filtro } = estado.actualizacionesAtomica[0]
+  assert.equal(filtro._id, 'm1')
+  assert.equal(filtro.confirmado, false)
+  assert.deepEqual(Object.keys(filtro).sort(), ['_id', 'confirmado', 'createdAt'])
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.confirmado, true)
 })
 
@@ -331,4 +331,109 @@ test('un token que no coincide con ningún hash ni token no encuentra nada', asy
   const otro = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   const respuesta = await GET(peticion(otro))
   assert.match(respuesta.headers.get('location'), /estado=usado/)
+})
+
+// --- Edad en el filtro atómico del POST ---------------------------------------------
+
+test('el filtro atómico del POST exige que el mensaje no haya cumplido los 7 días', async () => {
+  const reciente = new Date(Date.now() - DIA_MS)
+  preparar({ createdAt: reciente })
+  const antes = Date.now()
+  await POST(envio())
+  const despues = Date.now()
+  const limite = estado.actualizacionesAtomica[0].filtro.createdAt.$gt
+  assert.ok(limite instanceof Date)
+  assert.ok(limite.getTime() >= antes - 7 * DIA_MS && limite.getTime() <= despues - 7 * DIA_MS)
+})
+
+test('si el mensaje cumple los 7 días entre la lectura y el update, no se confirma ni se entrega', async () => {
+  // findOne lo ve vigente (hace 7 días menos un minuto)...
+  preparar({ createdAt: new Date(Date.now() - 7 * DIA_MS + 60_000) })
+  // ...y justo después queda fuera de plazo: el update atómico ya no lo encuentra.
+  estado.despuesDeFindOne = (doc) => {
+    doc.createdAt = new Date(Date.now() - 8 * DIA_MS)
+  }
+  const respuesta = await POST(envio())
+  assert.equal(estado.actualizacionesAtomica.length, 1, 'se intentó el update')
+  assert.doesNotMatch(respuesta.headers.get('location'), /estado=ok/)
+  assert.equal(estado.entregas.length, 0)
+  assert.equal(estado.actualizaciones.length, 0)
+})
+
+// --- GET y POST no comparten el presupuesto por IP ----------------------------------
+
+test('diez previsualizaciones del enlace (GET) no consumen el clic de confirmación (POST)', async () => {
+  preparar()
+  for (let i = 0; i < 10; i += 1) await GET(peticion())
+  assert.match((await GET(peticion())).headers.get('location'), /estado=limite/)
+  const respuesta = await POST(envio())
+  assert.match(respuesta.headers.get('location'), /estado=ok/)
+})
+
+test('diez POST de la misma IP no consumen el tope del GET', async () => {
+  preparar()
+  for (let i = 0; i < 10; i += 1) await POST(envio('no-es-un-uuid'))
+  assert.match((await POST(envio('no-es-un-uuid'))).headers.get('location'), /estado=limite/)
+  const respuesta = await GET(peticion())
+  assert.match(respuesta.headers.get('location'), /estado=pendiente/)
+})
+
+// --- Content-Type exacto ------------------------------------------------------------
+
+const conTipo = (tipo) =>
+  new Request('https://always.test/api/contact/confirm', {
+    method: 'POST',
+    headers: { 'content-type': tipo },
+    body: new URLSearchParams({ token: TOKEN }).toString(),
+  })
+
+test('el Content-Type admite parámetros y mayúsculas, pero el tipo de medio ha de ser el exacto', async () => {
+  for (const tipo of [
+    'application/x-www-form-urlencoded; charset=UTF-8',
+    'Application/X-WWW-Form-Urlencoded;charset=utf-8',
+    'application/x-www-form-urlencoded ; charset=UTF-8',
+  ]) {
+    reiniciar()
+    await reiniciarLimites()
+    preparar()
+    assert.match((await POST(conTipo(tipo))).headers.get('location'), /estado=ok/, tipo)
+  }
+  for (const tipo of [
+    'application/x-www-form-urlencoded-evil',
+    'application/x-www-form-urlencodedx',
+    'application/x-www-form-urlencoded+json',
+    'multipart/form-data; boundary=application/x-www-form-urlencoded',
+    '',
+  ]) {
+    reiniciar()
+    await reiniciarLimites()
+    preparar()
+    const respuesta = await POST(conTipo(tipo))
+    assert.match(respuesta.headers.get('location'), /estado=invalido/, `«${tipo}»`)
+    assert.equal(estado.consultas.length, 0, `«${tipo}» no llega a la base`)
+  }
+})
+
+// --- Valor exacto del tope de bytes del cuerpo --------------------------------------
+
+function cuerpoDe(bytes) {
+  const base = `token=${TOKEN}&r=`
+  return base + 'x'.repeat(bytes - base.length)
+}
+const conCuerpo = (texto) =>
+  new Request('https://always.test/api/contact/confirm', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: texto,
+  })
+
+test('el tope del cuerpo es de 1.000 bytes exactos: 1.000 pasa y 1.001 no', async () => {
+  preparar()
+  assert.match((await POST(conCuerpo(cuerpoDe(1000)))).headers.get('location'), /estado=ok/)
+  reiniciar()
+  await reiniciarLimites()
+  preparar()
+  const sobrepasa = await POST(conCuerpo(cuerpoDe(1001)))
+  assert.match(sobrepasa.headers.get('location'), /estado=error/)
+  assert.equal(estado.consultas.length, 0)
 })
