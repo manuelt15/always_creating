@@ -19,13 +19,28 @@
 //
 // Es idempotente: si las colecciones ya no existen, no hace nada con ellas.
 
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import mongoose from 'mongoose'
 
 export const DESTINO_POR_DEFECTO = '.copias-migracion'
 const COLECCIONES_A_BORRAR = ['artists', 'newslettersubscribers']
+
+// Escribe en un temporal del mismo directorio creado ya con 0600 y lo renombra encima:
+// no hay instante en que el contenido esté legible con otros permisos, ni siquiera si el
+// destino existía con 0644 (el modo del fichero previo no se hereda: rename lo sustituye).
+function escribirPrivado(archivo, contenido) {
+  const temporal = join(dirname(archivo), `.${basename(archivo)}.${process.pid}.tmp`)
+  rmSync(temporal, { force: true })
+  try {
+    writeFileSync(temporal, contenido, { mode: 0o600, flag: 'wx' })
+    renameSync(temporal, archivo)
+  } catch (err) {
+    rmSync(temporal, { force: true })
+    throw err
+  }
+}
 
 export async function migrar({
   db,
@@ -47,9 +62,7 @@ export async function migrar({
     }
     mkdirSync(destino, { recursive: true, mode: 0o700 })
     const archivo = join(destino, `always_creating-${nombre}-${fecha}.json`)
-    writeFileSync(archivo, JSON.stringify(docs, null, 2), { mode: 0o600 })
-    // `mode` solo vale al crear: un fichero que ya existía con 0644 conservaría esos permisos.
-    chmodSync(archivo, 0o600)
+    escribirPrivado(archivo, JSON.stringify(docs, null, 2))
     volcados.push(nombre)
     log(`${nombre}: ${docs.length} copiados en ${archivo}`)
   }

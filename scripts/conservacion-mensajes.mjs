@@ -140,14 +140,25 @@ async function aplicarPlanFijo({ ContactMessage, log, simulacionPrevia, ahora })
 
   // El índice va antes del relleno: si la creación falla, no se escriben fechas que
   // nada vaya a caducar y el script puede repetirse sin dejar trabajo a medias.
-  await ContactMessage.createIndexes()
-  const indices = await ContactMessage.collection.indexes()
-  const ttl = indiceTtlValido(indices)
-  if (!ttl) {
-    log('Índice TTL: no se ha podido crear o no exige expireAfterSeconds 0')
-    return { aplicado: false, ttl: null, plan, error: 'ttl' }
+  // Se lee primero: si el TTL ya existe no se llama a createIndexes(), que activaría
+  // índices del modelo que no estuvieran activos (y borraría lo vencido sin haberlo contado).
+  let ttl = indiceTtlValido(await ContactMessage.collection.indexes())
+  if (ttl) {
+    log(`Índice TTL ya existente: ${ttl.name}. No se toca.`)
+  } else {
+    log(
+      `Se va a crear el índice TTL de vencimiento (no existe o no es válido). ` +
+        `Mensajes del plan vencidos al crearse: ${vencidos}. ` +
+        `Plan: ${plan.length} cambios.`,
+    )
+    await ContactMessage.createIndexes()
+    ttl = indiceTtlValido(await ContactMessage.collection.indexes())
+    if (!ttl) {
+      log('Índice TTL: no se ha podido crear o no exige expireAfterSeconds 0')
+      return { aplicado: false, ttl: null, plan, error: 'ttl' }
+    }
+    log(`Índice TTL creado: ${ttl.name}`)
   }
-  log(`Índice TTL: ${ttl.name}`)
 
   let modificados = 0
   if (plan.length > 0) {

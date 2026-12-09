@@ -126,6 +126,43 @@ test('el bulkWrite no pisa un vencimiento ya puesto', async () => {
   assert.ok(modelo.registro.ops[0].updateOne.update.$set.vencimiento instanceof Date)
 })
 
+test('con el índice TTL ya creado, --aplicar no llama a createIndexes y lo usa', async () => {
+  const modelo = modeloFalso({
+    indicesIniciales: [{ key: { vencimiento: 1 }, name: 'vencimiento_1', expireAfterSeconds: 0 }],
+  })
+  const lineas = []
+  const resultado = await aplicarConSimulacion(modelo, { log: (l) => lineas.push(l) })
+  assert.ok(!modelo.registro.eventos.includes('indice'), 'createIndexes no debe llamarse')
+  assert.equal(resultado.ttl.name, 'vencimiento_1')
+  assert.deepEqual(modelo.registro.eventos, ['bulkWrite'])
+  assert.ok(!lineas.some((l) => l.includes('Se va a crear el índice TTL')))
+})
+
+test('sin el índice TTL, --aplicar lo crea una vez y lo dice en la salida antes de crearlo', async () => {
+  const modelo = modeloFalso()
+  const lineas = []
+  const log = (l) => {
+    lineas.push(l)
+    modelo.registro.eventos.push(`log:${l.startsWith('Se va a crear el índice TTL') ? 'aviso' : 'otro'}`)
+  }
+  const resultado = await aplicarConSimulacion(modelo, { log })
+  assert.equal(modelo.registro.eventos.filter((e) => e === 'indice').length, 1)
+  assert.equal(resultado.ttl.name, 'vencimiento_1')
+  const aviso = lineas.find((l) => l.startsWith('Se va a crear el índice TTL'))
+  assert.ok(aviso, 'la salida avisa de que se crea el índice')
+  assert.match(aviso, /vencidos al crearse: 0/)
+  assert.ok(modelo.registro.eventos.indexOf('log:aviso') < modelo.registro.eventos.indexOf('indice'), 'el aviso va antes de crearlo')
+})
+
+test('con el plan vacío y sin índice, se crea igual y se dice', async () => {
+  const modelo = modeloFalso({ mensajes: [] })
+  const lineas = []
+  const resultado = await aplicarConSimulacion(modelo, { log: (l) => lineas.push(l) })
+  assert.equal(modelo.registro.eventos.filter((e) => e === 'indice').length, 1)
+  assert.ok(resultado.ttl)
+  assert.ok(lineas.some((l) => l.startsWith('Se va a crear el índice TTL')))
+})
+
 test('si el índice no se crea, no rellena nada', async () => {
   const modelo = modeloFalso({ creaIndice: false })
   const resultado = await aplicarConSimulacion(modelo)

@@ -102,3 +102,27 @@ test('un volcado que ya existía con 0644 queda en 0600 al sobrescribirlo', asyn
   assert.equal(statSync(previo).mode & 0o777, 0o600)
   assert.equal(JSON.parse(readFileSync(previo, 'utf8')).length, 2)
 })
+
+test('el volcado final queda en 0600 y no sobrevive ningún temporal', async () => {
+  const db = dbFalsa()
+  const destino = join(carpeta, 'nuevo')
+  await migrar({ db, destino, escribir: true, fecha: '2026-12-09', log: () => {} })
+  const ficheros = readdirSync(destino).sort()
+  assert.deepEqual(ficheros, [
+    'always_creating-artists-2026-12-09.json',
+    'always_creating-newslettersubscribers-2026-12-09.json',
+  ])
+  for (const f of ficheros) assert.equal(statSync(join(destino, f)).mode & 0o777, 0o600)
+})
+
+test('un temporal que dejó una ejecución interrumpida no impide el volcado ni sobrevive', async () => {
+  const db = dbFalsa()
+  const destino = join(carpeta, 'viejo')
+  mkdirSync(destino, { recursive: true })
+  const obsoleto = join(destino, `.always_creating-artists-2026-12-09.json.${process.pid}.tmp`)
+  writeFileSync(obsoleto, 'restos')
+  await migrar({ db, destino, escribir: true, fecha: '2026-12-09', log: () => {} })
+  assert.ok(!existsSync(obsoleto))
+  assert.equal(readdirSync(destino).filter((f) => f.endsWith('.tmp')).length, 0)
+  assert.equal(JSON.parse(readFileSync(join(destino, 'always_creating-artists-2026-12-09.json'), 'utf8')).length, 1)
+})
