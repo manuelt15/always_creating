@@ -110,3 +110,25 @@ test('con Mongo caído la confirmación muestra la página «limite»', async ()
   assert.match(respuesta.headers.get('location'), /estado=limite/)
   mock.restoreAll()
 })
+
+test('si el índice TTL no se puede crear, se falla cerrado: no se cuenta y el motivo se registra una vez', async () => {
+  estado.falloIndice = new Error('sin permisos')
+  const errores = []
+  const original = console.error
+  console.error = (...args) => errores.push(args.join(' '))
+  try {
+    const arranque = await import('../lib/rate-limit.js?instancia=sin-indice')
+    const a = await arranque.comprobarLimite('contacto:9.9.9.9', { limite: 5 })
+    const b = await arranque.comprobarLimite('contacto:9.9.9.9', { limite: 5 })
+    for (const r of [a, b]) {
+      assert.equal(r.ok, false)
+      assert.equal(r.fallo, true)
+      assert.ok(r.reintentarEn > 0)
+    }
+    assert.equal(errores.filter((e) => /index error/.test(e)).length, 1, 'el motivo, una sola vez')
+  } finally {
+    console.error = original
+  }
+  const coleccion = estado.colecciones.get('ratelimits')
+  assert.ok(!coleccion || coleccion.size === 0, 'no se inserta ningún contador sin caducidad')
+})

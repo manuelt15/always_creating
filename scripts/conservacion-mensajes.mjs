@@ -38,6 +38,12 @@ export async function conservarMensajes({
   simulacionPrevia = null,
   ahora = new Date(),
 } = {}) {
+  // Con --aplicar NO se recalcula nada: se escribe el plan de la simulación, tal cual se
+  // enseñó. Un mensaje que entre entre una y otra no está en el plan y no se toca.
+  if (escribir) {
+    return aplicarPlanFijo({ ContactMessage, log, simulacionPrevia, ahora })
+  }
+
   // Los que no tienen vencimiento, los sin confirmar (pueden seguir a 12 meses) y los que
   // aún guardan el token en claro. El plan decide cuáles necesitan cambio de verdad.
   const pendientes = await ContactMessage.find(
@@ -61,70 +67,121 @@ export async function conservarMensajes({
   log(`Con el token en claro por vaciar (hash ya correcto): ${plan.filter((c) => c.limpiarToken).length}`)
   log(`Mensajes ya vencidos en el plan: ${vencidos}`)
 
-  if (!escribir) {
-    log('Simulación. Ejecuta con --aplicar para escribir.')
-    return { aplicado: false, simulacion: true, ttl: null, plan, restantes: sinVencimiento, vencidos }
-  } else {
-    // Con --aplicar, antes de tocar nada: la simulación de esta misma ejecución y ningún
-    // mensaje que el índice TTL fuera a borrar al instante.
-    if (!simulacionPrevia || simulacionPrevia.simulacion !== true) {
-      log('--aplicar exige haber corrido la simulación en esta misma ejecución. No se escribe nada.')
-      return { aplicado: false, ttl: null, plan, vencidos, error: 'sin-simulacion' }
-    }
-    if (vencidos > 0) {
-      log(
-        `Hay ${vencidos} mensajes ya vencidos: escribir su vencimiento los borraría al instante. ` +
-          'No se escribe nada; revisa antes si deben conservarse.',
-      )
-      return { aplicado: false, ttl: null, plan, vencidos, error: 'vencidos' }
-    }
-    // El índice va antes del relleno: si la creación falla, no se escriben fechas que
-    // nada vaya a caducar y el script puede repetirse sin dejar trabajo a medias.
-    await ContactMessage.createIndexes()
-    const indices = await ContactMessage.collection.indexes()
-    const ttl = indiceTtlValido(indices)
-    if (!ttl) {
-      log('Índice TTL: no se ha podido crear o no exige expireAfterSeconds 0')
-      return { aplicado: false, ttl: null, plan, error: 'ttl' }
-    }
-    log(`Índice TTL: ${ttl.name}`)
+  log('Simulación. Ejecuta con --aplicar para escribir.')
+  return { aplicado: false, simulacion: true, ttl: null, plan, restantes: sinVencimiento, vencidos }
+}
 
-    if (plan.length > 0) {
-      const resultado = await ContactMessage.bulkWrite(
-        plan.map(({ id, vencimiento, vencimientoAnterior, tokenHash, limpiarToken }) => {
-          const $set = {}
-          const update = { $set }
-          // Sin vencimiento: solo se rellena si sigue vacío. Corrección de un sin confirmar:
-          // solo si sigue sin confirmar y con el valor que se leyó (si lo confirmaron
-          // entretanto, ya tiene su vencimiento de 12 meses y no se pisa).
-          const filter = { _id: id }
-          if (vencimiento) {
-            $set.vencimiento = vencimiento
-            if (vencimientoAnterior) {
-              filter.vencimiento = vencimientoAnterior
-              filter.confirmado = false
-            } else {
-              filter.vencimiento = null
-            }
-          }
-          // Migración del token: se escribe el hash y solo entonces se vacía el claro.
-          if (tokenHash) {
-            $set.tokenHash = tokenHash
-            update.$unset = { token: 1 }
-          } else if (limpiarToken) {
-            // El hash ya está bien: solo se vacía el claro, sin recalcular nada.
-            update.$unset = { token: 1 }
-          }
-          return { updateOne: { filter, update } }
-        }),
-      )
-      log(`Actualizados: ${resultado.modifiedCount}`)
+// ¿Sigue el mensaje cumpliendo la condición con la que entró en el plan?
+function sigueCumpliendo(cambio, actual) {
+  if (!actual) return false
+  if (cambio.vencimiento) {
+    if (cambio.vencimientoAnterior) {
+      if (actual.confirmado !== false) return false
+      if (!actual.vencimiento || actual.vencimiento.getTime() !== cambio.vencimientoAnterior.getTime()) {
+        return false
+      }
+    } else if (actual.vencimiento != null) {
+      return false
     }
-
-    const restantes = await ContactMessage.countDocuments({ vencimiento: null })
-    log(`Sin vencimiento tras el relleno: ${restantes}`)
-    return { aplicado: true, ttl, plan, restantes }
   }
+  return true
+}
+
+function filtroDe({ id, vencimiento, vencimientoAnterior }) {
+  // Sin vencimiento: solo se rellena si sigue vacío. Corrección de un sin confirmar:
+  // solo si sigue sin confirmar y con el valor que se leyó (si lo confirmaron
+  // entretanto, ya tiene su vencimiento de 12 meses y no se pisa).
+  const filter = { _id: id }
+  if (vencimiento) {
+    if (vencimientoAnterior) {
+      filter.vencimiento = vencimientoAnterior
+      filter.confirmado = false
+    } else {
+      filter.vencimiento = null
+    }
+  }
+  return filter
+}
+
+async function aplicarPlanFijo({ ContactMessage, log, simulacionPrevia, ahora }) {
+  // Antes de tocar nada: la simulación de esta misma ejecución y ningún
+  // mensaje que el índice TTL fuera a borrar al instante.
+  if (!simulacionPrevia || simulacionPrevia.simulacion !== true) {
+    log('--aplicar exige haber corrido la simulación en esta misma ejecución. No se escribe nada.')
+    return { aplicado: false, ttl: null, plan: [], vencidos: 0, error: 'sin-simulacion' }
+  }
+  const plan = simulacionPrevia.plan
+  const vencidos = plan.filter((c) => c.vencimiento && c.vencimiento.getTime() <= ahora.getTime()).length
+  if (vencidos > 0) {
+    log(
+      `Hay ${vencidos} mensajes ya vencidos: escribir su vencimiento los borraría al instante. ` +
+        'No se escribe nada; revisa antes si deben conservarse.',
+    )
+    return { aplicado: false, ttl: null, plan, vencidos, error: 'vencidos' }
+  }
+
+  // Relectura solo de los _id del plan (no una segunda lectura completa): si alguno ya
+  // no cumple, algo se ha movido desde la simulación y no se escribe nada.
+  if (plan.length > 0) {
+    const actuales = await ContactMessage.find(
+      { _id: { $in: plan.map((c) => c.id) } },
+      { confirmado: 1, vencimiento: 1 },
+    ).lean()
+    const porId = new Map(actuales.map((doc) => [String(doc._id), doc]))
+    const movidos = plan.filter((c) => !sigueCumpliendo(c, porId.get(String(c.id)))).length
+    if (movidos > 0) {
+      log(
+        `${movidos} mensajes del plan ya no cumplen la condición de la simulación. ` +
+          'No se escribe nada; repite la simulación.',
+      )
+      return { aplicado: false, ttl: null, plan, vencidos, error: 'plan-movido' }
+    }
+  }
+
+  // El índice va antes del relleno: si la creación falla, no se escriben fechas que
+  // nada vaya a caducar y el script puede repetirse sin dejar trabajo a medias.
+  await ContactMessage.createIndexes()
+  const indices = await ContactMessage.collection.indexes()
+  const ttl = indiceTtlValido(indices)
+  if (!ttl) {
+    log('Índice TTL: no se ha podido crear o no exige expireAfterSeconds 0')
+    return { aplicado: false, ttl: null, plan, error: 'ttl' }
+  }
+  log(`Índice TTL: ${ttl.name}`)
+
+  let modificados = 0
+  if (plan.length > 0) {
+    const resultado = await ContactMessage.bulkWrite(
+      plan.map((cambio) => {
+        const { vencimiento, tokenHash, limpiarToken } = cambio
+        const $set = {}
+        const update = { $set }
+        if (vencimiento) $set.vencimiento = vencimiento
+        // Migración del token: se escribe el hash y solo entonces se vacía el claro.
+        if (tokenHash) {
+          $set.tokenHash = tokenHash
+          update.$unset = { token: 1 }
+        } else if (limpiarToken) {
+          // El hash ya está bien: solo se vacía el claro, sin recalcular nada.
+          update.$unset = { token: 1 }
+        }
+        return { updateOne: { filter: filtroDe(cambio), update } }
+      }),
+    )
+    modificados = resultado.modifiedCount
+    log(`Actualizados: ${modificados} de ${plan.length} del plan`)
+    if (modificados !== plan.length) {
+      log(`El plan simulado tenía ${plan.length} cambios y se han escrito ${modificados}. Revisa antes de repetir.`)
+      return { aplicado: true, ttl, plan, modificados, error: 'modificados' }
+    }
+  }
+
+  const restantes = await ContactMessage.countDocuments({ vencimiento: null })
+  log(`Sin vencimiento tras el relleno: ${restantes}`)
+  if (restantes > 0) {
+    log(`${restantes} mensajes sin vencimiento no estaban en el plan simulado y se han quedado fuera. Repite la simulación.`)
+  }
+  return { aplicado: true, ttl, plan, modificados, restantes, fuera: restantes }
 }
 
 async function principal() {

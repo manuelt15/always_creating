@@ -21,6 +21,7 @@ function casa(doc, filtro) {
     if (condicion !== null && typeof condicion === 'object' && !(condicion instanceof Date)) {
       return Object.entries(condicion).every(([operador, esperado]) => {
         if (operador === '$exists') return (real !== undefined) === esperado
+        if (operador === '$in') return esperado.includes(real)
         if (operador === '$ne') return esperado === null ? real != null : real !== esperado
         throw new Error(`El doble no soporta ${operador}`)
       })
@@ -46,7 +47,7 @@ async function aplicarConSimulacion(modelo, extra = {}) {
   })
 }
 
-function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice = true } = {}) {
+function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice = true, modificados = null } = {}) {
   const registro = {
     eventos: [],
     indices: [...indicesIniciales],
@@ -84,9 +85,15 @@ function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice =
     async bulkWrite(ops) {
       registro.eventos.push('bulkWrite')
       registro.ops.push(...ops)
-      return { modifiedCount: ops.length }
+      for (const { updateOne } of ops) {
+        const doc = docs.find((d) => d._id === updateOne.filter._id)
+        if (doc && updateOne.update.$set.vencimiento) doc.vencimiento = updateOne.update.$set.vencimiento
+      }
+      return { modifiedCount: modificados ?? ops.length }
     },
-    async countDocuments() {
+    async countDocuments(filtro = {}) {
+      registro.conteos = (registro.conteos || 0) + 1
+      if (filtro.vencimiento === null) return docs.filter((doc) => casa(doc, filtro)).length
       return registro.restantes
     },
   }
@@ -288,4 +295,68 @@ test('un vencimiento que cae justo en este instante cuenta como vencido', async 
   // Un milisegundo después de «ahora» ya no.
   const vigente = modeloFalso({ mensajes: [{ _id: 'casi', createdAt: new Date(creado.getTime() + 1), confirmado: false }] })
   assert.equal((await simular(vigente)).vencidos, 0)
+})
+
+// --- Plan fijo: --aplicar escribe el de la simulación, no uno recalculado ------------
+
+test('plan fijo: un mensaje que aparece tras la simulación no se escribe y se dice que quedó fuera', async () => {
+  const mensajes = [
+    { _id: 'a', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: true },
+    { _id: 'b', createdAt: new Date('2026-12-05T01:00:00Z'), confirmado: true },
+  ]
+  const modelo = modeloFalso({ mensajes })
+  const lineas = []
+  const sim = await simular(modelo)
+  assert.equal(sim.plan.length, 2)
+  // Entre la simulación y el --aplicar entra un mensaje nuevo, sin vencimiento.
+  mensajes.push({ _id: 'nuevo', createdAt: new Date('2026-12-05T02:00:00Z'), confirmado: true })
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo,
+    escribir: true,
+    simulacionPrevia: sim,
+    log: (l) => lineas.push(l),
+    ahora: AHORA,
+  })
+  assert.equal(resultado.aplicado, true)
+  assert.deepEqual(modelo.registro.ops.map((op) => op.updateOne.filter._id), ['a', 'b'])
+  assert.equal(resultado.fuera, 1)
+  assert.match(lineas.join('\n'), /1 mensajes sin vencimiento no estaban en el plan simulado/)
+})
+
+test('plan fijo: --aplicar no lee los mensajes completos otra vez, solo los _id del plan', async () => {
+  const modelo = modeloFalso()
+  await aplicarConSimulacion(modelo)
+  assert.equal(modelo.registro.filtros.length, 2, 'una lectura completa (simulación) y una de verificación')
+  assert.deepEqual(modelo.registro.filtros[1], { _id: { $in: ['antiguo'] } })
+})
+
+test('plan fijo: si un _id del plan se movió desde la simulación, no se escribe nada', async () => {
+  const mensajes = [{ _id: 'a', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: true }]
+  const modelo = modeloFalso({ mensajes })
+  const sim = await simular(modelo)
+  mensajes[0].vencimiento = new Date('2027-12-05T00:00:00Z') // alguien lo rellenó entretanto
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo, escribir: true, simulacionPrevia: sim, log: () => {}, ahora: AHORA,
+  })
+  assert.equal(resultado.error, 'plan-movido')
+  assert.equal(modelo.registro.ops.length, 0)
+  assert.deepEqual(modelo.registro.eventos, [])
+})
+
+test('plan fijo: si modifiedCount no cuadra con el plan, lo dice y devuelve error', async () => {
+  const modelo = modeloFalso({
+    modificados: 1,
+    mensajes: [
+      { _id: 'a', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: true },
+      { _id: 'b', createdAt: new Date('2026-12-05T01:00:00Z'), confirmado: true },
+    ],
+  })
+  const lineas = []
+  const sim = await simular(modelo)
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo, escribir: true, simulacionPrevia: sim, log: (l) => lineas.push(l), ahora: AHORA,
+  })
+  assert.equal(resultado.error, 'modificados')
+  assert.equal(resultado.modificados, 1)
+  assert.match(lineas.join('\n'), /tenía 2 cambios y se han escrito 1/)
 })

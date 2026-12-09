@@ -40,6 +40,7 @@ function coleccion(nombre) {
     },
     async createIndex(clave, opciones) {
       if (estado.falloMongo) throw estado.falloMongo
+      if (estado.falloIndice) throw estado.falloIndice
       estado.indices.push({ nombre, clave, opciones })
       return 'indice'
     },

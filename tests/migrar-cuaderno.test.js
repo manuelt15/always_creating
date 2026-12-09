@@ -1,7 +1,7 @@
 // Hallazgo 012: la migración destructiva simula por defecto y solo escribe con --aplicar.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, statSync, existsSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync, mkdtempSync, readdirSync, readFileSync, statSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrar, DESTINO_POR_DEFECTO } from '../tools/migrar-cuaderno.mjs'
@@ -88,4 +88,17 @@ test('es idempotente: sin las colecciones no borra nada', async () => {
 test('la carpeta de copia por defecto está en .gitignore', () => {
   const ignore = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').split('\n')
   assert.ok(ignore.includes(`/${DESTINO_POR_DEFECTO}/`))
+})
+
+test('un volcado que ya existía con 0644 queda en 0600 al sobrescribirlo', async () => {
+  const db = dbFalsa()
+  const destino = join(carpeta, 'previo')
+  mkdirSync(destino, { recursive: true })
+  const previo = join(destino, 'always_creating-newslettersubscribers-2026-12-09.json')
+  writeFileSync(previo, 'viejo')
+  chmodSync(previo, 0o644)
+  assert.equal(statSync(previo).mode & 0o777, 0o644)
+  await migrar({ db, destino, escribir: true, fecha: '2026-12-09', log: () => {} })
+  assert.equal(statSync(previo).mode & 0o777, 0o600)
+  assert.equal(JSON.parse(readFileSync(previo, 'utf8')).length, 2)
 })

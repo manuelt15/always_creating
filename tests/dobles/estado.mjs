@@ -8,6 +8,7 @@ export const estado = {
   colecciones: new Map(),
   indices: [],
   falloMongo: null,
+  falloIndice: null,
   // modelo ContactMessage
   doc: null,
   confirmado: null,
@@ -36,6 +37,7 @@ export function reiniciar() {
   estado.colecciones = new Map()
   estado.indices = []
   estado.falloMongo = null
+  estado.falloIndice = null
   estado.doc = null
   estado.confirmado = null
   estado.creados = []

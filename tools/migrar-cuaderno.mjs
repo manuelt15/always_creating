@@ -19,7 +19,7 @@
 //
 // Es idempotente: si las colecciones ya no existen, no hace nada con ellas.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import mongoose from 'mongoose'
@@ -48,6 +48,8 @@ export async function migrar({
     mkdirSync(destino, { recursive: true, mode: 0o700 })
     const archivo = join(destino, `always_creating-${nombre}-${fecha}.json`)
     writeFileSync(archivo, JSON.stringify(docs, null, 2), { mode: 0o600 })
+    // `mode` solo vale al crear: un fichero que ya existía con 0644 conservaría esos permisos.
+    chmodSync(archivo, 0o600)
     volcados.push(nombre)
     log(`${nombre}: ${docs.length} copiados en ${archivo}`)
   }
