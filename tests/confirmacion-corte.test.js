@@ -122,6 +122,24 @@ test('antes del plazo el reclamo sigue vivo: el segundo clic no entrega otra vez
   assert.equal(estado.entregas.length, 1)
 })
 
+test('el plazo para reintentar es de 5 minutos: antes sigue vivo el reclamo, después se entrega', async () => {
+  // El modelo lo fija en 5 minutos. Con un reclamo más largo, un mensaje cortado se queda sin
+  // entregar mucho más tiempo; con uno más corto, dos clics seguidos podrían entregar dos veces.
+  mensajeNuevo()
+  estado.entregaComportamiento = () => new Promise(() => {})
+  POST(envio())
+  await hastaQueEntregue(1)
+
+  estado.entregaComportamiento = null
+  mock.timers.tick(4 * MIN_MS)
+  assert.equal(estadoDe(await POST(envio())), 'usado', 'a los 4 minutos el reclamo sigue vivo')
+  assert.equal(estado.entregas.length, 1)
+
+  mock.timers.tick(2 * MIN_MS)
+  assert.equal(estadoDe(await POST(envio())), 'ok', 'a los 6 minutos el enlace completa la entrega')
+  assert.equal(estado.entregas.length, 2)
+})
+
 test('una entrega completada no se repite nunca, ni pasado el plazo', async () => {
   mensajeNuevo()
   assert.equal(estadoDe(await POST(envio())), 'ok')
