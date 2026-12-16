@@ -20,8 +20,8 @@ const MUTANTES = [
     id: 'headers-source',
     file: 'next.config.mjs',
     desc: 'aplica cabeceras solo a la home',
-    old: "return [{ source: '/(.*)', headers: cabeceras }]",
-    new: "return [{ source: '/', headers: cabeceras }]",
+    old: "{ source: '/(.*)', headers: cabecerasSeguridad }",
+    new: "{ source: '/', headers: cabecerasSeguridad }",
   },
   {
     id: 'hsts-weak',
@@ -47,9 +47,16 @@ const MUTANTES = [
   {
     id: 'csp-frame-self',
     file: 'next.config.mjs',
-    desc: 'CSP permite enmarcar el sitio',
-    old: "\"frame-ancestors 'none'\",",
-    new: "\"frame-ancestors 'self'\",",
+    desc: 'la regla general permite enmarcar el sitio (frame-ancestors self)',
+    old: "marco('DENY', \"'none'\")",
+    new: "marco('DENY', \"'self'\")",
+  },
+  {
+    id: 'csp-frame-abierto',
+    file: 'next.config.mjs',
+    desc: '/prototipos se puede enmarcar desde cualquier origen (frame-ancestors *)',
+    old: "marco('SAMEORIGIN', \"'self'\")",
+    new: "marco('SAMEORIGIN', '*')",
   },
   {
     id: 'every-some',
