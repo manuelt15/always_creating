@@ -77,10 +77,27 @@ test('mirar una ventana sin gastar (incremento 0) tampoco gasta al abrir la sigu
 })
 
 test('la ventana se reinicia al expirar', async () => {
-  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, true)
-  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, false)
-  await new Promise((r) => setTimeout(r, 5))
-  assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, true)
+  // Con ventana de 1 ms y un setTimeout real, un retraso de la máquina entre la primera y la
+  // segunda llamada reiniciaba la ventana y el segundo intento pasaba. El reloj se simula:
+  // solo avanza cuando se pide, así la carga de la máquina no cambia el resultado.
+  mock.timers.enable({ apis: ['Date'] })
+  try {
+    const opciones = { limite: 1, ventanaMs: 60_000 }
+    assert.equal((await comprobarLimite('ventana', opciones)).ok, true)
+    assert.equal(
+      (await comprobarLimite('ventana', opciones)).ok,
+      false,
+      'dentro de la ventana el segundo intento se corta',
+    )
+    mock.timers.tick(60_001)
+    assert.equal(
+      (await comprobarLimite('ventana', opciones)).ok,
+      true,
+      'al expirar la ventana el siguiente intento pasa',
+    )
+  } finally {
+    mock.timers.reset()
+  }
 })
 
 test('la clave sale del último salto de x-forwarded-for, no del que escribe el cliente', () => {

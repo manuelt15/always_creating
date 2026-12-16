@@ -297,6 +297,13 @@ const MUTANTES = [
     new: 'export const VENTANA_DESTINO_MS = 10 * 60 * 1000;',
   },
   {
+    id: 'ventana-no-se-reinicia',
+    file: 'lib/rate-limit.js',
+    desc: 'la ventana caducada no se reinicia: el contador sigue sumando sobre la vieja',
+    old: '    if (ahora - doc.inicio < ventanaMs) return { doc, ahora };',
+    new: '    if (true) return { doc, ahora };',
+  },
+  {
     id: 'name-trim',
     file: 'lib/validation.js',
     desc: 'el tope de nombre mide sin espacios exteriores',
