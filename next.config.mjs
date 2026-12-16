@@ -34,7 +34,13 @@ const marco = (xFrameOptions, frameAncestors) => {
   return cabeceras
 }
 
+// Next compara las rutas sin distinguir mayúsculas (`caseSensitive: false` en el manifiesto),
+// y el filtro de arriba lo heredaba: /PROTOTIPOS/ recibía SAMEORIGIN. Con
+// caseSensitiveRoutes las reglas de headers casan solo con la ruta literal. En esta app el
+// enrutado ya distingue mayúsculas (/LAB, /PRIVACIDAD, /API/contact dan 404 con y sin la
+// opción), así que lo único que cambia es qué reglas de cabeceras casan.
 const nextConfig = {
+  experimental: { caseSensitiveRoutes: true },
   async headers() {
     return [
       { source: '/(.*)', headers: cabecerasSeguridad },

@@ -59,6 +59,13 @@ const MUTANTES = [
     new: "marco('SAMEORIGIN', '*')",
   },
   {
+    id: 'cabeceras-mayusculas',
+    file: 'next.config.mjs',
+    desc: 'las reglas de cabeceras vuelven a casar sin distinguir mayúsculas (/PROTOTIPOS/ enmarcable)',
+    old: 'caseSensitiveRoutes: true',
+    new: 'caseSensitiveRoutes: false',
+  },
+  {
     id: 'every-some',
     file: 'app/api/contact/confirm/entrega.js',
     desc: 'basta un envio bueno para dar por entregado',
