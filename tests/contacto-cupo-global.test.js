@@ -111,6 +111,54 @@ test('si la ventana global se renueva entre la mirada y el cargo, el cargo cuent
   assert.equal(enG1, 5, 'B no puede gastar más de 5 en G1, contando la petición que cruzó')
 })
 
+// Ronda 3 (calidad): el suelo de 1 segundo. La ventana global puede vencer mientras se resuelve
+// el corte; sin el suelo la cabecera saldría «0» o negativa, y un cliente que lee 0 reintenta al
+// instante contra un contador que sigue lleno.
+test('el Retry-After del 429 por IP nunca baja de 1 segundo aunque la ventana global venza al responder', async () => {
+  await envio('10.4.0.1') // t=0 abre G0 (hasta t=60)
+  reloj += 2800 * 1000 // t=46m40s: el contador de la IP de B nace aquí, dentro de G0
+  for (let i = 0; i < 5; i += 1) assert.equal((await envio('10.4.0.2')).status, 201)
+  reloj += 799 * 1000 // t=59m59s: la mirada ve G0 viva y el cupo de B agotado
+  let llamadas = 0
+  estado.antesDeContar = (_filtro, cambio) => {
+    // La 3.ª es la mirada del global (incremento 0): al empezar, su `ahora` (t=59m59s) ya se
+    // leyó, así que el reloj puede saltar a t=66m40s sin que la mirada vea la ventana nueva.
+    // El tope por IP de después cuenta ya con el reloj vencido, y el corte se resuelve a esa hora.
+    if (cambio.$inc && (llamadas += 1) === 3) {
+      reloj = 1_800_000_000_000 + 4000 * 1000
+      estado.antesDeContar = null
+    }
+  }
+  const r = await envio('10.4.0.2')
+  assert.equal(r.status, 429, 'el cupo de la IP sigue lleno y se corta')
+  const espera = Number(r.headers.get('retry-after'))
+  assert.ok(espera >= 1, `Retry-After ${espera}s: la ventana vencida no puede dejar 0 ni un valor negativo`)
+})
+
+// Ronda 3 (calidad): el 429 que sale de la recuenta en la ventana nueva. Si al recuenta no le
+// queda cupo o falla la base, el Retry-After se acota al fin de la ventana NUEVA (la que manda),
+// no al de la vieja (ya cerrada), que lo dejaría en el suelo de 1 s.
+test('el 429 de la recuenta acota su Retry-After a la ventana nueva, no a la vieja ya cerrada', async () => {
+  await envio('10.3.0.1') // t=0 abre G0 (hasta t=60)
+  reloj += 59 * MIN
+  let cargos = 0
+  estado.antesDeContar = (_filtro, cambio) => {
+    // El tope por IP (3.er cargo) se cuenta aún en G0; el cargo global de después ve la ventana
+    // ya vencida y la reinicia: ahí nace G1.
+    if (cambio.$inc?.cuenta === 1 && (cargos += 1) === 3) reloj = 1_800_000_000_000 + 61 * MIN
+    // La base se cae justo al renovar la ventana, así que la recuenta en G1 no puede contar y
+    // comprobarLimite responde fallo cerrado (30 s). Es el único estado en que la recuenta corta.
+    if (cambio.$set) {
+      estado.falloMongo = new Error('la base se cae al renovar la ventana global')
+      estado.antesDeContar = null
+    }
+  }
+  const r = await envio('10.3.0.2')
+  assert.equal(r.status, 429, 'sin poder contar en la ventana nueva, se corta (fallar cerrado)')
+  const espera = Number(r.headers.get('retry-after'))
+  assert.ok(espera >= 30, `Retry-After ${espera}s: acotado a la ventana vieja ya cerrada daría 1 s en vez del respaldo de fallo`)
+})
+
 test('el Retry-After del 429 por IP no pasa del fin de la ventana global', async () => {
   await envio('10.5.0.1') // t=0 abre G0 (hasta t=60)
   reloj += 30 * MIN
