@@ -87,6 +87,27 @@ const MUTANTES = [
     new: "frame-ancestors 'self'\"",
   },
   {
+    id: 'proxy-csp-default',
+    file: 'proxy.js',
+    desc: 'el 404 del proxy pierde default-src none',
+    old: "\"default-src 'none'; frame-ancestors 'none'\"",
+    new: "\"frame-ancestors 'none'\"",
+  },
+  {
+    id: 'proxy-nosniff',
+    file: 'proxy.js',
+    desc: 'el 404 del proxy pierde x-content-type-options nosniff',
+    old: "      'x-content-type-options': 'nosniff',\n",
+    new: '',
+  },
+  {
+    id: 'proxy-content-type',
+    file: 'proxy.js',
+    desc: 'el 404 del proxy no declara text/plain',
+    old: "      'content-type': 'text/plain; charset=utf-8',\n",
+    new: '',
+  },
+  {
     id: 'proxy-matcher-minusculas',
     file: 'proxy.js',
     desc: 'el matcher solo alcanza la grafía en minúsculas',

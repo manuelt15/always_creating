@@ -36,6 +36,14 @@ test('cualquier otra grafía responde 404 con DENY y frame-ancestors none', () =
   }
 })
 
+test('el 404 del proxy cierra la CSP por defecto, no deja adivinar el tipo y se sirve como texto', () => {
+  const r = llamar('/PROTOTIPOS/hermes-controller/index.html')
+  assert.equal(r.status, 404)
+  assert.equal(r.headers.get('content-type'), 'text/plain; charset=utf-8')
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(directiva(r.headers.get('content-security-policy'), 'default-src'), "default-src 'none'")
+})
+
 test('el matcher alcanza /prototipos en cualquier grafía, con y sin distinguir mayúsculas, y nada más', () => {
   const [fuente] = config.matcher
   for (const sensible of [true, false]) {
