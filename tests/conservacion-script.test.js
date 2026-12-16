@@ -12,8 +12,10 @@ import {
 const AHORA = new Date('2026-12-06T00:00:00Z')
 
 // Evalúa un filtro de Mongo contra un documento, con los operadores que usa el script:
-// igualdad (null casa con ausente), $or, $exists y $ne. Lo que no entiende, lanza: un doble
+// igualdad (null casa con ausente), $or, $exists, $ne y $lte. Lo que no entiende, lanza: un doble
 // que ignora el filtro dejaría pasar cualquier consulta.
+const comoNumero = (valor) => (valor instanceof Date ? valor.getTime() : valor)
+
 function casa(doc, filtro) {
   return Object.entries(filtro).every(([campo, condicion]) => {
     if (campo === '$or') return condicion.some((rama) => casa(doc, rama))
@@ -23,6 +25,8 @@ function casa(doc, filtro) {
         if (operador === '$exists') return (real !== undefined) === esperado
         if (operador === '$in') return esperado.includes(real)
         if (operador === '$ne') return esperado === null ? real != null : real !== esperado
+        // $lte compara fechas como Mongo; un campo ausente o null no casa (null no es <= fecha).
+        if (operador === '$lte') return real != null && comoNumero(real) <= comoNumero(esperado)
         throw new Error(`El doble no soporta ${operador}`)
       })
     }
@@ -93,8 +97,7 @@ function modeloFalso({ mensajes, indicesIniciales = [], expira = 0, creaIndice =
     },
     async countDocuments(filtro = {}) {
       registro.conteos = (registro.conteos || 0) + 1
-      if (filtro.vencimiento === null) return docs.filter((doc) => casa(doc, filtro)).length
-      return registro.restantes
+      return docs.filter((doc) => casa(doc, filtro)).length
     },
   }
 }
@@ -332,6 +335,72 @@ test('un vencimiento que cae justo en este instante cuenta como vencido', async 
   // Un milisegundo después de «ahora» ya no.
   const vigente = modeloFalso({ mensajes: [{ _id: 'casi', createdAt: new Date(creado.getTime() + 1), confirmado: false }] })
   assert.equal((await simular(vigente)).vencidos, 0)
+})
+
+// --- Vencidos ya guardados: el TTL los borraría al instante ---------------------------
+
+test('sin índice TTL, con el plan vacío y un vencido ya guardado, --aplicar no crea el índice ni escribe', async () => {
+  const mensajes = [
+    // Confirmado, con su vencimiento de 12 meses ya pasado y sin token en claro: no entra
+    // en la consulta del plan (tiene vencimiento y no hay token), pero el TTL lo borraría
+    // al instante en cuanto se creara el índice.
+    {
+      _id: 'vencido-guardado',
+      createdAt: new Date('2024-12-01T00:00:00Z'),
+      confirmado: true,
+      vencimiento: new Date('2025-12-01T00:00:00Z'),
+      tokenHash: 'h',
+    },
+  ]
+  const modelo = modeloFalso({ mensajes })
+  const lineas = []
+  const sim = await conservarMensajes({
+    ContactMessage: modelo,
+    escribir: false,
+    log: (l) => lineas.push(l),
+    ahora: AHORA,
+  })
+  assert.equal(sim.plan.length, 0, 'el vencido ya guardado no entra en el plan')
+  assert.equal(sim.vencidosGuardados, 1, 'la simulación cuenta los vencidos ya guardados')
+  assert.match(lineas.join('\n'), /ya vencidos guardados en la colección: 1/)
+
+  const resultado = await conservarMensajes({
+    ContactMessage: modelo,
+    escribir: true,
+    simulacionPrevia: sim,
+    log: (l) => lineas.push(l),
+    ahora: AHORA,
+  })
+  assert.equal(resultado.aplicado, false)
+  assert.equal(resultado.error, 'vencidos-guardados')
+  assert.equal(resultado.vencidosGuardados, 1)
+  assert.ok(!modelo.registro.eventos.includes('indice'), 'createIndexes no debe llamarse')
+  assert.deepEqual(modelo.registro.eventos, [], 'ni índice ni escritura')
+  assert.equal(modelo.registro.ops.length, 0)
+  assert.match(lineas.join('\n'), /No se crea el índice/)
+})
+
+test('con el índice TTL ya creado, un vencido guardado no bloquea el --aplicar', async () => {
+  const modelo = modeloFalso({
+    indicesIniciales: [{ key: { vencimiento: 1 }, name: 'vencimiento_1', expireAfterSeconds: 0 }],
+    mensajes: [
+      {
+        _id: 'vencido-guardado',
+        createdAt: new Date('2024-12-01T00:00:00Z'),
+        confirmado: true,
+        vencimiento: new Date('2025-12-01T00:00:00Z'),
+        tokenHash: 'h',
+      },
+      { _id: 'sin-vencimiento', createdAt: new Date('2026-12-05T00:00:00Z'), confirmado: true },
+    ],
+  })
+  const sim = await simular(modelo)
+  assert.equal(sim.vencidosGuardados, 1, 'la simulación lo cuenta igual')
+  const resultado = await aplicarConSimulacion(modelo)
+  assert.equal(resultado.aplicado, true)
+  assert.equal(resultado.error, undefined, 'con el TTL ya creado el comportamiento no cambia')
+  assert.ok(!modelo.registro.eventos.includes('indice'))
+  assert.equal(modelo.registro.ops.length, 1)
 })
 
 // --- Plan fijo: --aplicar escribe el de la simulación, no uno recalculado ------------

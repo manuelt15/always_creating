@@ -60,15 +60,20 @@ export async function conservarMensajes({
   const sinVencimiento = pendientes.filter((doc) => !doc.vencimiento).length
   // Un vencimiento que ya pasó haría que el índice TTL borrara el mensaje en cuanto se escriba.
   const vencidos = plan.filter((c) => c.vencimiento && c.vencimiento.getTime() <= ahora.getTime()).length
+  // El TTL se aplica a TODA la colección, no solo al plan: los ya vencidos que no pasan por
+  // aquí (confirmados con su fecha y sin token) se cuentan aparte, en solo lectura, para que
+  // se vean antes de autorizar el --aplicar.
+  const vencidosGuardados = await ContactMessage.countDocuments({ vencimiento: { $lte: ahora } })
 
   log(`Mensajes sin vencimiento: ${sinVencimiento}`)
   log(`Con vencimiento a corregir o rellenar: ${plan.filter((c) => c.vencimiento).length}`)
   log(`Con el token en claro por migrar a hash: ${plan.filter((c) => c.tokenHash).length}`)
   log(`Con el token en claro por vaciar (hash ya correcto): ${plan.filter((c) => c.limpiarToken).length}`)
   log(`Mensajes ya vencidos en el plan: ${vencidos}`)
+  log(`Mensajes ya vencidos guardados en la colección: ${vencidosGuardados}`)
 
   log('Simulación. Ejecuta con --aplicar para escribir.')
-  return { aplicado: false, simulacion: true, ttl: null, plan, restantes: sinVencimiento, vencidos }
+  return { aplicado: false, simulacion: true, ttl: null, plan, restantes: sinVencimiento, vencidos, vencidosGuardados }
 }
 
 // ¿Sigue el mensaje cumpliendo la condición con la que entró en el plan?
@@ -146,9 +151,29 @@ async function aplicarPlanFijo({ ContactMessage, log, simulacionPrevia, ahora })
   if (ttl) {
     log(`Índice TTL ya existente: ${ttl.name}. No se toca.`)
   } else {
+    // El TTL se aplica a toda la colección. Si ya hay documentos vencidos guardados (no solo
+    // los del plan), crear el índice los borraría al instante sin haberlos contado ni
+    // enseñado: no se crea el índice ni se escribe nada.
+    const vencidosGuardados = await ContactMessage.countDocuments({ vencimiento: { $lte: ahora } })
+    if (vencidosGuardados > 0) {
+      log(
+        `Hay ${vencidosGuardados} mensajes ya vencidos guardados en la colección: el índice ` +
+          'TTL los borraría al instante al crearse. No se crea el índice ni se escribe nada; ' +
+          'revisa antes si deben conservarse.',
+      )
+      return {
+        aplicado: false,
+        ttl: null,
+        plan,
+        vencidos,
+        vencidosGuardados,
+        error: 'vencidos-guardados',
+      }
+    }
     log(
       `Se va a crear el índice TTL de vencimiento (no existe o no es válido). ` +
         `Mensajes del plan vencidos al crearse: ${vencidos}. ` +
+        `Vencidos ya guardados: ${vencidosGuardados}. ` +
         `Plan: ${plan.length} cambios.`,
     )
     await ContactMessage.createIndexes()
