@@ -66,6 +66,8 @@ const Modelo = {
     if (estado.modeloVivo) {
       if (!coincide(estado.doc, filtro)) return null
       Object.assign(estado.doc, actualizacion)
+      // Gancho: la escritura en la base tarda lo que tarde (la prueba decide cuánto).
+      estado.trasActualizarAtomico?.(filtro, actualizacion)
       return { ...estado.doc }
     }
     return coincide(estado.doc, filtro) ? estado.confirmado : null

@@ -16,6 +16,8 @@ export const estado = {
   falloCreate: null,
   falloFindOne: null,
   despuesDeFindOne: null,
+  // Se llama tras un findOneAndUpdate que casó: sirve para hacer que la base «tarde».
+  trasActualizarAtomico: null,
   modeloVivo: false,
   consultas: [],
   actualizaciones: [],
@@ -52,6 +54,7 @@ export function reiniciar() {
   estado.falloCreate = null
   estado.falloFindOne = null
   estado.despuesDeFindOne = null
+  estado.trasActualizarAtomico = null
   estado.modeloVivo = false
   estado.entregaComportamiento = null
   estado.consultas = []

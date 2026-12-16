@@ -151,6 +151,20 @@ test('si pierde el reclamo, A que falla tarde no dice «error» a quien ya está
   assert.equal(estadoDe(await a), 'usado')
 })
 
+test('si la base tarda en escribir el reclamo, el dueño sigue marcando y cerrando', async () => {
+  // El reclamo es un viaje a la base: cuando vuelve, el reloj ya no marca la hora con la que se
+  // guardó entregaReclamadaEn. El filtro del dueño tiene que llevar ESE valor, no la hora del
+  // momento de escribir: si no casa con nada, la entrega se queda sin marcar y sin cerrar y
+  // nadie se entera (la página dice «ok»).
+  mensajeNuevo()
+  estado.trasActualizarAtomico = () => mock.timers.tick(2 * MIN_MS)
+
+  assert.equal(estadoDe(await POST(envio())), 'ok')
+  assert.ok(estado.doc.copiaEnviadaEn instanceof Date, 'la copia queda marcada')
+  assert.ok(estado.doc.avisoEnviadoEn instanceof Date, 'el aviso queda marcado')
+  assert.ok(estado.doc.entregadoEn instanceof Date, 'la entrega queda cerrada')
+})
+
 // --- Cada correo se marca por separado ----------------------------------------------
 
 const alUsuario = (e) => e.to === 'ana@example.com'
