@@ -16,6 +16,7 @@ export const estado = {
   falloCreate: null,
   falloFindOne: null,
   despuesDeFindOne: null,
+  modeloVivo: false,
   consultas: [],
   actualizaciones: [],
   actualizacionesAtomica: [],
@@ -30,6 +31,8 @@ export const estado = {
   // entregarConfirmacion (ruta de confirmación)
   entregas: [],
   entregaResultado: true,
+  // Si está, decide la entrega (puede lanzar o no resolver nunca): simula un corte.
+  entregaComportamiento: null,
 }
 
 export function reiniciar() {
@@ -44,6 +47,8 @@ export function reiniciar() {
   estado.falloCreate = null
   estado.falloFindOne = null
   estado.despuesDeFindOne = null
+  estado.modeloVivo = false
+  estado.entregaComportamiento = null
   estado.consultas = []
   estado.actualizaciones = []
   estado.actualizacionesAtomica = []

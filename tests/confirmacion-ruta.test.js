@@ -112,14 +112,14 @@ test('el POST confirma, entrega el documento y avisa a NOTIFY_EMAIL', async () =
   assert.equal(estado.entregas[0].siteUrl, 'https://always.test')
 })
 
-test('el POST consume el token con una actualización atómica que exige confirmado:false', async () => {
+test('el POST reclama el mensaje con una actualización atómica que solo casa con sin confirmar o entrega a medias', async () => {
   preparar()
   await POST(envio())
   assert.equal(estado.actualizacionesAtomica.length, 1)
   const { filtro } = estado.actualizacionesAtomica[0]
   assert.equal(filtro._id, 'm1')
-  assert.equal(filtro.confirmado, false)
-  assert.deepEqual(Object.keys(filtro).sort(), ['_id', 'confirmado', 'createdAt'])
+  assert.deepEqual(Object.keys(filtro).sort(), ['$or', '_id', 'createdAt'])
+  assert.ok(filtro.$or.some((rama) => rama.confirmado === false), 'reclama un mensaje sin confirmar')
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.confirmado, true)
 })
 
@@ -130,7 +130,7 @@ test('si la entrega falla, reabre solo el token de ese mensaje', async () => {
   assert.equal(estado.actualizaciones.length, 1)
   assert.deepEqual(estado.actualizaciones[0].filtro, { _id: 'm1' })
   const { vencimiento, ...resto } = estado.actualizaciones[0].actualizacion
-  assert.deepEqual(resto, { confirmado: false, confirmadoEn: null })
+  assert.deepEqual(resto, { confirmado: false, confirmadoEn: null, entregaReclamadaEn: null })
   // Vuelve a sin confirmar: el vencimiento de 7 días, no el de 12 meses.
   assert.equal(vencimiento.getTime(), doc.createdAt.getTime() + 7 * DIA_MS)
 })
@@ -148,7 +148,9 @@ test('un segundo POST no confirma ni entrega dos veces', async () => {
   assert.match(respuesta.headers.get('location'), /estado=usado/)
   assert.equal(estado.entregas.length, 1)
   assert.equal(estado.actualizacionesAtomica.length, 1)
-  assert.equal(estado.actualizaciones.length, 0)
+  // La única escritura suelta es la del primer POST: marcar la entrega como hecha.
+  assert.equal(estado.actualizaciones.length, 1)
+  assert.deepEqual(Object.keys(estado.actualizaciones[0].actualizacion), ['entregadoEn'])
 })
 
 test('si otra petición consume el token a la vez, no entrega ni reabre nada', async () => {
@@ -314,13 +316,15 @@ test('el GET tampoco ofrece el botón para una fila heredada con el token en cla
   assert.match(respuesta.headers.get('location'), /estado=usado/)
 })
 
-test('la consulta busca por tokenHash y exige confirmado:false', async () => {
+test('la consulta busca por tokenHash y solo encuentra mensajes sin confirmar o con la entrega a medias', async () => {
   preparar()
   await GET(peticion())
   const filtro = estado.consultas[0]
   assert.equal(filtro.tokenHash, HASH)
   assert.equal(filtro.token, undefined, 'no busca por el token en claro')
-  assert.equal(filtro.confirmado, false)
+  // Solo encuentra mensajes sin confirmar o con la entrega a medias, nunca los ya entregados.
+  assert.equal(filtro.confirmado, undefined)
+  assert.ok(filtro.$or.some((rama) => rama.confirmado === false))
 })
 
 test('un token que no coincide con ningún hash no encuentra nada', async () => {

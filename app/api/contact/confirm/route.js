@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
-import { tokenVigente, TOKEN_REGEX, VIDA_TOKEN_MS, hashToken, filtroToken } from '@/lib/token-confirmacion'
+import {
+  tokenVigente,
+  TOKEN_REGEX,
+  VIDA_TOKEN_MS,
+  hashToken,
+  filtroToken,
+  filtroConfirmable,
+} from '@/lib/token-confirmacion'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { claveCliente, comprobarLimite, VENTANA_DESTINO_MS } from '@/lib/rate-limit'
 import { siteUrlDe } from '@/lib/site-url'
@@ -44,7 +51,7 @@ export async function GET(request) {
 
   try {
     await connectDB()
-    const doc = await ContactMessage.findOne({ ...filtroToken(token), confirmado: false })
+    const doc = await ContactMessage.findOne({ ...filtroToken(token), ...filtroConfirmable(new Date()) })
 
     if (!doc) {
       return pagina(request, 'usado')
@@ -107,7 +114,7 @@ export async function POST(request) {
     // En producción, si falta NEXT_PUBLIC_SITE_URL, se falla antes de confirmar.
     const siteUrl = siteUrlDe(request)
     await connectDB()
-    const doc = await ContactMessage.findOne({ ...filtroToken(token), confirmado: false })
+    const doc = await ContactMessage.findOne({ ...filtroToken(token), ...filtroConfirmable(new Date()) })
 
     if (!doc) {
       return pagina(request, 'usado')
@@ -118,20 +125,24 @@ export async function POST(request) {
       return pagina(request, 'invalido')
     }
 
-    // confirmado:false en el update evita confirmar dos veces si llegan dos peticiones a la vez.
-    // Al confirmar, el mensaje pasa de 7 días a 12 meses de conservación. Un mensaje antiguo
-    // con el token en claro se migra aquí: se escribe el hash y se vacía el valor en claro.
+    // El update es el reclamo de la entrega: solo una petición lo gana, aunque lleguen dos a la
+    // vez. Gana sobre un mensaje sin confirmar o sobre uno confirmado cuya entrega quedó a medias
+    // (reclamo caducado). Al ganarlo, el mensaje pasa de 7 días a 12 meses de conservación.
+    // entregadoEn solo se escribe cuando la entrega termina bien (más abajo).
+    const ahora = new Date()
     const confirmado = await ContactMessage.findOneAndUpdate(
       // La edad también va en el filtro: si el enlace caduca entre la lectura y el update, no
       // se confirma (la comprobación de arriba y esta no son atómicas juntas).
       {
         _id: doc._id,
-        confirmado: false,
-        createdAt: { $gt: new Date(Date.now() - VIDA_TOKEN_MS) },
+        ...filtroConfirmable(ahora),
+        createdAt: { $gt: new Date(ahora.getTime() - VIDA_TOKEN_MS) },
       },
       {
         confirmado: true,
-        confirmadoEn: new Date(),
+        confirmadoEn: ahora,
+        entregaReclamadaEn: ahora,
+        entregadoEn: null,
         vencimiento: vencimientoMensaje(doc.createdAt, true),
         tokenHash: hashToken(token),
         token: null,
@@ -158,12 +169,17 @@ export async function POST(request) {
         {
           confirmado: false,
           confirmadoEn: null,
+          entregaReclamadaEn: null,
           // Vuelve a ser un mensaje sin confirmar: otra vez 7 días, no 12 meses.
           vencimiento: vencimientoMensaje(confirmado.createdAt, false),
         },
       )
       return pagina(request, 'error')
     }
+
+    // Solo ahora la entrega cuenta como hecha: si la función se corta antes de llegar aquí, el
+    // mensaje queda confirmado sin entregar y el enlace puede reclamarlo pasado el plazo.
+    await ContactMessage.updateOne({ _id: confirmado._id }, { entregadoEn: new Date() })
 
     return pagina(request, 'ok')
   } catch (err) {
