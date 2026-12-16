@@ -7,6 +7,7 @@ Baseline enlaces rotos: 0 (2026-11-15)
 ## Índice
 
 - [Pendiente](pending.md) — lo que queda abierto. **Leer primero.**
+- [Cierre 2026-12-16: auditoría del día en producción](handovers/HANDOVER-2026-12-16-auditoria.md) - siete hallazgos cerrados en tres rondas de CISO, `222d82f` en producción; queda el 008 (mayúsculas en Vercel).
 - [Cierre 2026-12-04: auditoría del día, límites y privacidad](handovers/HANDOVER-2026-12-04-auditoria-y-privacidad.md) — nueve hallazgos cerrados, política de privacidad publicada y caducidad verificada en Atlas.
 - [Cierre 2026-11-24: el controlador de hogar](handovers/HANDOVER-2026-11-24-controlador-de-hogar.md) — E/004 enseña el prototipo del repo tal cual (sin port) y el hero pasa a ir a sangre con el punto cuadrado; en producción.
 - [Cierre 2026-11-16: animaciones y DESIGNERS](handovers/HANDOVER-2026-11-16-animaciones-y-designers.md) - movimiento con criterio de Emil y E/003 con los carteles que venían del portafolio; en producción.
