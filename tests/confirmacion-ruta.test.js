@@ -128,7 +128,10 @@ test('si la entrega falla, reabre solo el token de ese mensaje', async () => {
   const respuesta = await POST(envio())
   assert.match(respuesta.headers.get('location'), /estado=error/)
   assert.equal(estado.actualizaciones.length, 1)
-  assert.deepEqual(estado.actualizaciones[0].filtro, { _id: 'm1' })
+  // Solo revierte si el reclamo sigue siendo el de este intento: _id y el valor exacto que escribió.
+  const reclamo = estado.actualizacionesAtomica[0].actualizacion.entregaReclamadaEn
+  assert.ok(reclamo instanceof Date)
+  assert.deepEqual(estado.actualizaciones[0].filtro, { _id: 'm1', entregaReclamadaEn: reclamo })
   const { vencimiento, ...resto } = estado.actualizaciones[0].actualizacion
   assert.deepEqual(resto, { confirmado: false, confirmadoEn: null, entregaReclamadaEn: null })
   // Vuelve a sin confirmar: el vencimiento de 7 días, no el de 12 meses.

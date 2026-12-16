@@ -31,3 +31,14 @@ test('si el SDK lanza, sendEmail devuelve ok:false en vez de propagar', async ()
   assert.equal(resultado.ok, false)
   assert.match(resultado.error.message, /sin red/)
 })
+
+test('sendEmail pasa la clave de idempotencia al SDK como opción del envío', async () => {
+  await sendEmail({ to: 'ana@example.com', subject: 'x', html: 'x' }, { idempotencyKey: 'clave-1' })
+  assert.deepEqual(estado.sdkOpciones[0], { idempotencyKey: 'clave-1' })
+  assert.equal(estado.sdkLlamadas[0].idempotencyKey, undefined, 'la clave no va en el cuerpo')
+})
+
+test('sendEmail sin clave no manda opciones al SDK', async () => {
+  await sendEmail({ to: 'ana@example.com', subject: 'x', html: 'x' })
+  assert.equal(estado.sdkOpciones[0], undefined)
+})

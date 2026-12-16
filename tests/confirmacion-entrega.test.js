@@ -89,3 +89,60 @@ test('un envío que lanza también invalida la entrega', async () => {
   })
   assert.equal(ok, false)
 })
+
+test('cada correo que sale se marca por separado; el que ya constaba no se reenvía', async () => {
+  const marcas = []
+  const enviados = []
+  const ok = await entregarConfirmacion({
+    doc: { ...doc, copiaEnviadaEn: new Date() },
+    siteUrl,
+    destinatarioAviso,
+    enviar: async (pedido) => {
+      enviados.push(pedido.to)
+      return { ok: true }
+    },
+    marcar: async (campo) => marcas.push(campo),
+  })
+  assert.equal(ok, true)
+  assert.deepEqual(enviados, [destinatarioAviso])
+  assert.deepEqual(marcas, ['avisoEnviadoEn'])
+})
+
+test('un correo rechazado no se marca y el que salió sí', async () => {
+  const marcas = []
+  const ok = await entregarConfirmacion({
+    doc,
+    siteUrl,
+    destinatarioAviso,
+    enviar: async (pedido) => (pedido.to === destinatarioAviso ? { ok: false } : { ok: true }),
+    marcar: async (campo) => marcas.push(campo),
+  })
+  assert.equal(ok, false)
+  assert.deepEqual(marcas, ['copiaEnviadaEn'])
+})
+
+test('si falla el marcado, el correo que salió sigue contando como enviado', async () => {
+  const ok = await entregarConfirmacion({
+    doc,
+    siteUrl,
+    destinatarioAviso,
+    enviar: async () => ({ ok: true }),
+    marcar: async () => {
+      throw new Error('base caída')
+    },
+  })
+  assert.equal(ok, true)
+})
+
+test('cada envío lleva una clave de idempotencia distinta y estable', async () => {
+  const claves = []
+  const enviar = async (pedido, opciones) => {
+    claves.push(opciones.idempotencyKey)
+    return { ok: true }
+  }
+  await entregarConfirmacion({ doc, siteUrl, destinatarioAviso, enviar })
+  await entregarConfirmacion({ doc, siteUrl, destinatarioAviso, enviar })
+  assert.equal(new Set(claves).size, 2)
+  assert.deepEqual(claves.slice(0, 2), claves.slice(2))
+  assert.ok(claves.every((c) => c.includes('abc')))
+})

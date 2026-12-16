@@ -154,18 +154,24 @@ export async function POST(request) {
       return pagina(request, 'usado')
     }
 
+    // Solo el dueño del reclamo vigente escribe: todo lo que viene después se filtra por el valor
+    // exacto de entregaReclamadaEn que escribió este intento. Si otro lo reclamó mientras tanto
+    // (el reclamo caducó), estas escrituras no casan con nada y no pisan su estado.
+    const suReclamo = { _id: confirmado._id, entregaReclamadaEn: ahora }
+
     const entregado = await entregarConfirmacion({
       doc: confirmado,
       siteUrl,
       destinatarioAviso: NOTIFY_EMAIL,
       enviar: sendEmail,
+      marcar: (campo) => ContactMessage.updateOne(suReclamo, { [campo]: new Date() }),
     })
 
     // Si algún correo falló, el token vuelve a quedar abierto para reintentar el enlace.
     // Se prefiere un posible correo repetido a un mensaje que se da por entregado sin serlo.
     if (!entregado) {
-      await ContactMessage.updateOne(
-        { _id: confirmado._id },
+      const revertido = await ContactMessage.updateOne(
+        suReclamo,
         {
           confirmado: false,
           confirmadoEn: null,
@@ -174,12 +180,13 @@ export async function POST(request) {
           vencimiento: vencimientoMensaje(confirmado.createdAt, false),
         },
       )
-      return pagina(request, 'error')
+      // Sin coincidencia: otro intento tiene ya el reclamo y es quien decide el resultado.
+      return pagina(request, revertido?.matchedCount === 0 ? 'usado' : 'error')
     }
 
     // Solo ahora la entrega cuenta como hecha: si la función se corta antes de llegar aquí, el
     // mensaje queda confirmado sin entregar y el enlace puede reclamarlo pasado el plazo.
-    await ContactMessage.updateOne({ _id: confirmado._id }, { entregadoEn: new Date() })
+    await ContactMessage.updateOne(suReclamo, { entregadoEn: new Date() })
 
     return pagina(request, 'ok')
   } catch (err) {
