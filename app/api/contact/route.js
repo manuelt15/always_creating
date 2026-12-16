@@ -6,7 +6,7 @@ import { sendEmail } from '@/lib/resend'
 import { contactVerifyEmail } from '@/lib/emails'
 import { validateContact, limpiarTexto } from '@/lib/validation'
 import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
-import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_GLOBAL_POR_IP, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
+import { claveCliente, claveDestino, comprobarLimite, ipDe, LIMITE_GLOBAL, LIMITE_GLOBAL_POR_IP, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { siteUrlDe } from '@/lib/site-url'
 import { hashToken } from '@/lib/token-confirmacion'
@@ -74,17 +74,35 @@ export async function POST(request) {
       )
     }
 
-    // Tope de la IP sobre el cupo global: se mira ANTES de gastarlo, para que una IP que ya
-    // pasó su parte no siga consumiendo el cupo de los demás.
-    const porIp = await comprobarLimite(claveCliente(request, 'contacto-global-ip'), {
-      limite: LIMITE_GLOBAL_POR_IP,
+    // Tope de la IP sobre el cupo global, anclado a la ventana del propio cubo global: la
+    // clave lleva el `inicio` de esa ventana, así el contador de la IP nace y muere con ella y
+    // no puede renovarse a mitad. Primero se mira el global sin gastarlo (incremento 0): si
+    // está agotado se corta; si no, se conoce su `inicio`. Sin IP fiable no hay tope por IP
+    // (agruparía a todos los anónimos en un solo contador): queda solo el cupo global.
+    const miraGlobal = await comprobarLimite('contacto:global', {
+      limite: LIMITE_GLOBAL,
       ventanaMs: VENTANA_GLOBAL_MS,
+      incremento: 0,
     })
-    if (!porIp.ok) {
+    if (!miraGlobal.ok) {
       return NextResponse.json(
         { error: 'Too many requests' },
-        { status: 429, headers: { 'Retry-After': String(porIp.reintentarEn) } },
+        { status: 429, headers: { 'Retry-After': String(miraGlobal.reintentarEn) } },
       )
+    }
+
+    const ip = ipDe(request)
+    if (ip) {
+      const porIp = await comprobarLimite(`contacto-global-ip:${miraGlobal.inicio}:${ip}`, {
+        limite: LIMITE_GLOBAL_POR_IP,
+        ventanaMs: VENTANA_GLOBAL_MS,
+      })
+      if (!porIp.ok) {
+        return NextResponse.json(
+          { error: 'Too many requests' },
+          { status: 429, headers: { 'Retry-After': String(porIp.reintentarEn) } },
+        )
+      }
     }
 
     const global = await comprobarLimite('contacto:global', {
