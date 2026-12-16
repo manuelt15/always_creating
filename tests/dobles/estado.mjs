@@ -23,10 +23,15 @@ export const estado = {
   borrados: [],
   // Resend
   envios: [],
+  // segundo argumento de cada sendEmail (la clave de idempotencia), en el mismo orden que envios
+  enviosOpciones: [],
+  // si devuelve true, el updateOne de esa llamada lanza
+  falloActualizacion: null,
   respuestaEnvio: async () => ({ ok: true, id: 'doble' }),
   // SDK de Resend (para probar lib/resend.js)
   respuestaSdk: { data: { id: 'sdk' }, error: null },
   sdkLlamadas: [],
+  sdkOpciones: [],
   sdkLanza: null,
   // entregarConfirmacion (ruta de confirmación)
   entregas: [],
@@ -54,9 +59,12 @@ export function reiniciar() {
   estado.actualizacionesAtomica = []
   estado.borrados = []
   estado.envios = []
+  estado.enviosOpciones = []
+  estado.falloActualizacion = null
   estado.respuestaEnvio = async () => ({ ok: true, id: 'doble' })
   estado.respuestaSdk = { data: { id: 'sdk' }, error: null }
   estado.sdkLlamadas = []
+  estado.sdkOpciones = []
   estado.sdkLanza = null
   estado.entregas = []
   estado.entregaResultado = true

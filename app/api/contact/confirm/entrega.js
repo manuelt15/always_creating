@@ -37,11 +37,40 @@ export function construirCorreos({ doc, siteUrl, destinatarioAviso }) {
   ];
 }
 
-// Solo cuenta como entregado si los dos envíos responden ok. sendEmail no lanza cuando
-// Resend rechaza, así que mirar el resultado es la única forma de saberlo.
-export async function entregarConfirmacion({ doc, siteUrl, destinatarioAviso, enviar }) {
+// Cada correo tiene su marca en el mensaje: así un reintento solo envía el que falta.
+// El orden es el de construirCorreos: primero la copia para quien escribió, luego el aviso.
+const CORREOS = [
+  { campo: 'copiaEnviadaEn', destinatario: 'copia' },
+  { campo: 'avisoEnviadoEn', destinatario: 'aviso' },
+];
+
+// Clave de idempotencia estable por mensaje y destinatario. Resend no repite un envío que
+// llega con la misma clave dentro de su ventana (24 horas según su documentación; no es algo
+// que se pueda comprobar en este repo). Pasada la ventana, un reenvío sí duplicaría.
+export function claveIdempotencia(doc, destinatario) {
+  return `confirmacion-${doc._id}-${destinatario}`;
+}
+
+// Solo cuenta como entregado si los dos envíos responden ok (o ya constaban como enviados por
+// un intento anterior). sendEmail no lanza cuando Resend rechaza, así que mirar el resultado
+// es la única forma de saberlo. `marcar(campo)` apunta en el mensaje que ese correo salió; el
+// llamador decide si todavía tiene derecho a escribir. Un fallo al marcar no invalida un
+// correo que salió: peor es perder la entrega que repetir un correo con la misma clave.
+export async function entregarConfirmacion({ doc, siteUrl, destinatarioAviso, enviar, marcar }) {
+  const pedidos = construirCorreos({ doc, siteUrl, destinatarioAviso });
   const resultados = await Promise.allSettled(
-    construirCorreos({ doc, siteUrl, destinatarioAviso }).map((pedido) => enviar(pedido)),
+    pedidos.map(async (pedido, i) => {
+      const { campo, destinatario } = CORREOS[i];
+      if (doc[campo]) return true;
+      const respuesta = await enviar(pedido, { idempotencyKey: claveIdempotencia(doc, destinatario) });
+      if (respuesta?.ok !== true) return false;
+      try {
+        await marcar?.(campo);
+      } catch (err) {
+        console.error('No se pudo marcar un envío:', err.name);
+      }
+      return true;
+    }),
   );
-  return resultados.every((resultado) => resultado.status === 'fulfilled' && resultado.value?.ok === true);
+  return resultados.every((resultado) => resultado.status === 'fulfilled' && resultado.value === true);
 }

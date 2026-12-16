@@ -6,8 +6,9 @@ export class Resend {
   constructor(apiKey) {
     this.apiKey = apiKey
     this.emails = {
-      send: async (params) => {
+      send: async (params, opciones) => {
         estado.sdkLlamadas.push(params)
+        estado.sdkOpciones.push(opciones)
         if (estado.sdkLanza) throw estado.sdkLanza
         return estado.respuestaSdk
       },

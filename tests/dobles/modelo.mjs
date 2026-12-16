@@ -15,6 +15,8 @@ const comoNumero = (valor) => (valor instanceof Date ? valor.getTime() : valor)
 function coincideCampo(real, valor) {
   if (!esOperador(valor)) {
     if (valor === null) return real === null || real === undefined
+    // Dos Date son iguales si marcan el mismo instante, como en Mongo.
+    if (valor instanceof Date && real instanceof Date) return real.getTime() === valor.getTime()
     return real === valor
   }
   return Object.entries(valor).every(([operador, esperado]) => {
@@ -71,7 +73,12 @@ const Modelo = {
 
   async updateOne(filtro, actualizacion) {
     estado.actualizaciones.push({ filtro, actualizacion })
-    if (estado.modeloVivo && coincide(estado.doc, filtro)) Object.assign(estado.doc, actualizacion)
+    // Gancho para simular que la base falla al escribir (la prueba decide cuándo).
+    if (estado.falloActualizacion?.(filtro, actualizacion)) throw new Error('fallo de escritura')
+    if (estado.modeloVivo) {
+      if (!coincide(estado.doc, filtro)) return { matchedCount: 0, modifiedCount: 0 }
+      Object.assign(estado.doc, actualizacion)
+    }
     return { matchedCount: 1, modifiedCount: 1 }
   },
 
