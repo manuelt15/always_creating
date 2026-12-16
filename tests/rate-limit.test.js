@@ -59,6 +59,23 @@ test('la ventana del destinatario es de una hora, no de diez minutos', async () 
   }
 })
 
+test('mirar una ventana sin gastar (incremento 0) tampoco gasta al abrir la siguiente', async () => {
+  mock.timers.enable({ apis: ['Date'] })
+  try {
+    // El tope por IP se ancla a la ventana del cubo global mirándolo con incremento 0. Si abrir
+    // una ventana nueva costara una unidad, el cupo global real sería una menos por ventana y
+    // el formulario se cerraría antes de lo que dice LIMITE_GLOBAL.
+    const opciones = { limite: 1, ventanaMs: VENTANA_GLOBAL_MS, incremento: 0 }
+    assert.equal((await comprobarLimite('contacto:global', opciones)).ok, true)
+    mock.timers.tick(VENTANA_GLOBAL_MS + 1)
+    const siguiente = await comprobarLimite('contacto:global', opciones)
+    assert.equal(siguiente.ok, true, 'la ventana nueva se abre sin gastar cupo')
+    assert.equal(siguiente.restantes, 1)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
 test('la ventana se reinicia al expirar', async () => {
   assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, true)
   assert.equal((await comprobarLimite('ventana', { limite: 1, ventanaMs: 1 })).ok, false)
