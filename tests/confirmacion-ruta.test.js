@@ -298,6 +298,19 @@ test('un mensaje nuevo (solo tokenHash) se encuentra y se confirma con el token 
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.tokenHash, HASH)
 })
 
+test('al confirmar, el token en claro de una fila a medio migrar se vacía', async () => {
+  // El script de conservación migra el hash en una pasada y vacía el claro en otra: entre las
+  // dos, la fila tiene el token en claro y su hash. El enlace la confirma, y el token (el
+  // secreto que permite confirmar) no puede quedarse guardado en claro.
+  const doc = preparar()
+  doc.token = TOKEN
+  estado.modeloVivo = true
+  const respuesta = await POST(envio())
+  assert.match(respuesta.headers.get('location'), /estado=ok/)
+  assert.equal(estado.doc.tokenHash, HASH)
+  assert.equal(estado.doc.token, null, 'el token en claro se vacía')
+})
+
 test('una fila heredada con el token en claro y sin tokenHash ya no se confirma ni se entrega', async () => {
   const doc = preparar()
   delete doc.tokenHash
