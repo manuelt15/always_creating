@@ -52,3 +52,36 @@ test('el techo global sigue: con muchas IPs distintas se alcanza y se corta', as
   assert.equal((await envio('10.8.1.1')).status, 429, 'pasado el techo, se corta a todos')
   assert.equal(estado.envios.length, LIMITE_GLOBAL)
 })
+
+// Ronda 2: el tope por IP va anclado a la ventana del cubo global, no a una ventana propia.
+const MIN = 60 * 1000
+
+test('una IP que espera a que se renueve su propia ventana no pasa de 5 dentro de la misma ventana global', async () => {
+  // t=0: otra IP abre la ventana global G0 (dura hasta t=60).
+  await envio('10.7.0.1')
+  // t=30: la IP B abre su contador propio (una petición).
+  reloj += 30 * MIN
+  assert.equal((await envio('10.7.0.2')).status, 201)
+  // t=61: G0 caducó; la primera petición de B abre G1 (t=61 a t=121). Gasta cuatro.
+  reloj += 31 * MIN
+  let enG1 = 0
+  for (let i = 0; i < 4; i += 1) if ((await envio('10.7.0.2')).status === 201) enG1 += 1
+  // t=91: con ventana propia, el contador de B (abierto en t=30) se renueva dentro de G1.
+  reloj += 30 * MIN
+  for (let i = 0; i < 5; i += 1) if ((await envio('10.7.0.2')).status === 201) enG1 += 1
+  assert.equal(enG1, 5, 'B no puede gastar más de 5 en una misma ventana global')
+})
+
+test('sin IP fiable (sin cabeceras) el tope por IP no se comparte: seis peticiones pasan con cupo libre', async () => {
+  for (let i = 0; i < 6; i += 1) {
+    // Se separan más de 10 min para no chocar con el límite general de 5 por 10 min,
+    // que es anterior a la ronda 1 y no es el que se prueba aquí.
+    const r = await POST(new Request('https://always.test/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Ana', email: `anonimo${i}@example.com`, message: 'Hola' }),
+    }))
+    assert.equal(r.status, 201, `la petición ${i + 1} sin cabeceras no debe cortarse`)
+    reloj += DIEZ_MIN_Y_UN_SEG
+  }
+})
