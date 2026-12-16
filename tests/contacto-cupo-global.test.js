@@ -85,3 +85,41 @@ test('sin IP fiable (sin cabeceras) el tope por IP no se comparte: seis peticion
     reloj += DIEZ_MIN_Y_UN_SEG
   }
 })
+
+// Ronda 3: la ventana global puede renovarse ENTRE la mirada y el cargo de una misma petición.
+test('si la ventana global se renueva entre la mirada y el cargo, el cargo cuenta también en el tope de la ventana nueva', async () => {
+  await envio('10.6.0.1') // t=0 abre G0 (hasta t=60)
+  reloj += 59 * MIN
+  // La petición de B mira G0, pero antes de cargar el global el reloj pasa a t=61 (G1 nace).
+  let cargos = 0
+  estado.antesDeContar = (_filtro, cambio) => {
+    if (cambio.$inc?.cuenta === 1 && (cargos += 1) === 3) {
+      // Cargos con 1: IP 10 min, destinatario y tope por IP. El reloj salta al empezar este
+      // tercero (su `ahora` ya se leyó), así que el cargo global que viene lo ve ya en t=61.
+      reloj = 1_800_000_000_000 + 61 * MIN
+      estado.antesDeContar = null
+    }
+  }
+  let enG1 = 0
+  if ((await envio('10.6.0.2')).status === 201) enG1 += 1
+  assert.equal(enG1, 1, 'la petición que cruza la renovación pasa')
+  // Ya en G1 (t=72 y t=83), B insiste: en total no puede gastar más de 5 en G1.
+  reloj += 11 * MIN
+  for (let i = 0; i < 4; i += 1) if ((await envio('10.6.0.2')).status === 201) enG1 += 1
+  reloj += 11 * MIN
+  if ((await envio('10.6.0.2')).status === 201) enG1 += 1
+  assert.equal(enG1, 5, 'B no puede gastar más de 5 en G1, contando la petición que cruzó')
+})
+
+test('el Retry-After del 429 por IP no pasa del fin de la ventana global', async () => {
+  await envio('10.5.0.1') // t=0 abre G0 (hasta t=60)
+  reloj += 30 * MIN
+  for (let i = 0; i < 3; i += 1) await envio('10.5.0.2')
+  reloj += 11 * MIN
+  for (let i = 0; i < 2; i += 1) await envio('10.5.0.2')
+  reloj += 11 * MIN // t=52: quedan 8 min de G0
+  const r = await envio('10.5.0.2')
+  assert.equal(r.status, 429)
+  const espera = Number(r.headers.get('retry-after'))
+  assert.ok(espera > 0 && espera <= 8 * 60, `Retry-After ${espera}s sobrepasa el fin de la ventana global (480s)`)
+})
