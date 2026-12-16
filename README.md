@@ -82,16 +82,19 @@ Todo vive en el repo. El registro es `lib/experiments.js`: cada entrada es una c
 El formulario usa doble opt-in: nada te llega hasta que quien escribe confirma que el correo es suyo.
 
 1. `POST /api/contact` valida, guarda el mensaje en MongoDB sin confirmar (con su tipo, `idea` o `comment`, y el experimento en `about` si lo hay) y envía **a quien escribe** el correo "Confirma tu mensaje", con un botón de confirmación, el tipo y el experimento. No incluye nada de lo que escribió (ni nombre ni mensaje): sale antes de verificar que el correo es suyo y así nadie puede usarlo para mandar texto propio a un correo ajeno.
-2. Al pulsar el botón, `GET /api/contact/confirm` marca el mensaje como confirmado (el enlace sirve una sola vez) y envía dos correos:
+2. El botón del correo abre `GET /api/contact/confirm?token=...`. El GET solo comprueba el enlace y redirige a `/confirmacion`, que enseña un botón "Confirmar mi correo". No escribe nada, así que un escáner de correo que precargue el enlace no confirma por nadie.
+3. Al pulsar ese botón, `POST /api/contact/confirm` marca el mensaje como confirmado y envía dos correos:
    - **A quien escribe**: "Tu idea / Tu comentario ha llegado", con la copia de su mensaje.
    - **A `NOTIFY_EMAIL`**: "Idea / Comentario de {nombre}", con nombre, correo, tipo, experimento y mensaje. Lleva `reply-to` con el correo de quien escribió, así que "Responder" le contesta directamente.
-3. Después redirige a `/confirmacion`, una página del sitio que enseña el resultado (confirmado, ya usado, enlace no válido o error).
+4. El enlace vale 7 días desde que llegó el mensaje (`VIDA_TOKEN_MS` en `lib/token-confirmacion.js`). Pasado ese plazo no confirma.
+5. Si alguno de los dos correos falla, el mensaje vuelve a quedar sin confirmar y el mismo enlace sirve para reintentar. Si el proceso se corta a mitad de la entrega, el mensaje queda confirmado sin entregar y, pasados 5 minutos (`ESPERA_RECLAMO_MS`), el mismo enlace puede completar la entrega.
+6. La ruta termina siempre en `/confirmacion`, una página del sitio que enseña el resultado (confirmado, ya usado, enlace no válido, demasiados intentos o error).
 
 Plantillas en `lib/emails.js`, con el estilo de la web (tema azul, tablas y estilos en línea, fuentes del sistema). La franja dither de cabecera es `public/email-band.png` y se carga desde el dominio, así que en local los correos reales no la muestran.
 
 Remitente: `FROM_EMAIL` **tiene que ser una dirección del dominio verificado en Resend** (`alwayscreating.es`), por ejemplo `always creating <hola@alwayscreating.es>`. `onboarding@resend.dev` es el remitente de pruebas de Resend y solo entrega al correo dueño de la cuenta: con él, nadie más recibe el enlace de confirmación.
 
-Los envíos pasan por `sendEmail` (`lib/resend.js`), que comprueba el `{ error }` que devuelve Resend y lo registra en el log. La respuesta al formulario sigue siendo 201 aunque el correo falle, porque el mensaje ya está guardado.
+Los envíos pasan por `sendEmail` (`lib/resend.js`), que comprueba el `{ error }` que devuelve Resend y lo registra en el log. Si el correo de verificación falla, `POST /api/contact` borra el mensaje guardado y responde 502; con el correo enviado responde 201 y el mensaje queda pendiente de confirmar.
 
 ## Assets dither
 
