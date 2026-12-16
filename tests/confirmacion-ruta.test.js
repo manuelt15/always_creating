@@ -24,7 +24,8 @@ beforeEach(async () => {
 function preparar({ resultado = true, createdAt = new Date() } = {}) {
   const doc = {
     _id: 'm1',
-    token: TOKEN,
+    tokenHash: HASH,
+    token: null,
     confirmado: false,
     confirmadoEn: null,
     createdAt,
@@ -111,14 +112,14 @@ test('el POST confirma, entrega el documento y avisa a NOTIFY_EMAIL', async () =
   assert.equal(estado.entregas[0].siteUrl, 'https://always.test')
 })
 
-test('el POST consume el token con una actualización atómica que exige confirmado:false', async () => {
+test('el POST reclama el mensaje con una actualización atómica que solo casa con sin confirmar o entrega a medias', async () => {
   preparar()
   await POST(envio())
   assert.equal(estado.actualizacionesAtomica.length, 1)
   const { filtro } = estado.actualizacionesAtomica[0]
   assert.equal(filtro._id, 'm1')
-  assert.equal(filtro.confirmado, false)
-  assert.deepEqual(Object.keys(filtro).sort(), ['_id', 'confirmado', 'createdAt'])
+  assert.deepEqual(Object.keys(filtro).sort(), ['$or', '_id', 'createdAt'])
+  assert.ok(filtro.$or.some((rama) => rama.confirmado === false), 'reclama un mensaje sin confirmar')
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.confirmado, true)
 })
 
@@ -129,7 +130,7 @@ test('si la entrega falla, reabre solo el token de ese mensaje', async () => {
   assert.equal(estado.actualizaciones.length, 1)
   assert.deepEqual(estado.actualizaciones[0].filtro, { _id: 'm1' })
   const { vencimiento, ...resto } = estado.actualizaciones[0].actualizacion
-  assert.deepEqual(resto, { confirmado: false, confirmadoEn: null })
+  assert.deepEqual(resto, { confirmado: false, confirmadoEn: null, entregaReclamadaEn: null })
   // Vuelve a sin confirmar: el vencimiento de 7 días, no el de 12 meses.
   assert.equal(vencimiento.getTime(), doc.createdAt.getTime() + 7 * DIA_MS)
 })
@@ -147,7 +148,9 @@ test('un segundo POST no confirma ni entrega dos veces', async () => {
   assert.match(respuesta.headers.get('location'), /estado=usado/)
   assert.equal(estado.entregas.length, 1)
   assert.equal(estado.actualizacionesAtomica.length, 1)
-  assert.equal(estado.actualizaciones.length, 0)
+  // La única escritura suelta es la del primer POST: marcar la entrega como hecha.
+  assert.equal(estado.actualizaciones.length, 1)
+  assert.deepEqual(Object.keys(estado.actualizaciones[0].actualizacion), ['entregadoEn'])
 })
 
 test('si otra petición consume el token a la vez, no entrega ni reabre nada', async () => {
@@ -289,45 +292,43 @@ test('un cuerpo por encima del tope devuelve la página de error, no un 500', as
 test('un mensaje nuevo (solo tokenHash) se encuentra y se confirma con el token en claro del enlace', async () => {
   const doc = preparar()
   delete doc.token
-  doc.tokenHash = HASH
   const respuesta = await POST(envio())
   assert.match(respuesta.headers.get('location'), /estado=ok/)
   assert.equal(estado.entregas.length, 1)
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.tokenHash, HASH)
 })
 
-test('un mensaje antiguo con token en claro y sin tokenHash se confirma y se migra', async () => {
+test('una fila heredada con el token en claro y sin tokenHash ya no se confirma ni se entrega', async () => {
   const doc = preparar()
-  assert.equal(doc.tokenHash, undefined)
-  assert.equal(doc.token, TOKEN)
+  delete doc.tokenHash
+  doc.token = TOKEN
   const respuesta = await POST(envio())
-  assert.match(respuesta.headers.get('location'), /estado=ok/)
-  const { actualizacion } = estado.actualizacionesAtomica[0]
-  assert.equal(actualizacion.tokenHash, HASH)
-  assert.equal(actualizacion.token, null, 'el valor en claro se vacía')
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
+  assert.equal(estado.actualizacionesAtomica.length, 0)
+  assert.equal(estado.entregas.length, 0)
 })
 
-test('el GET encuentra también el mensaje antiguo con token en claro', async () => {
-  preparar()
+test('el GET tampoco ofrece el botón para una fila heredada con el token en claro', async () => {
+  const doc = preparar()
+  delete doc.tokenHash
+  doc.token = TOKEN
   const respuesta = await GET(peticion())
-  assert.match(respuesta.headers.get('location'), /estado=pendiente/)
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
 })
 
-test('la consulta busca por tokenHash, no solo por el token en claro', async () => {
+test('la consulta busca por tokenHash y solo encuentra mensajes sin confirmar o con la entrega a medias', async () => {
   preparar()
   await GET(peticion())
   const filtro = estado.consultas[0]
-  assert.ok(
-    filtro.$or.some((rama) => rama.tokenHash === HASH),
-    'tiene que buscar por el hash',
-  )
-  assert.equal(filtro.confirmado, false)
+  assert.equal(filtro.tokenHash, HASH)
+  assert.equal(filtro.token, undefined, 'no busca por el token en claro')
+  // Solo encuentra mensajes sin confirmar o con la entrega a medias, nunca los ya entregados.
+  assert.equal(filtro.confirmado, undefined)
+  assert.ok(filtro.$or.some((rama) => rama.confirmado === false))
 })
 
-test('un token que no coincide con ningún hash ni token no encuentra nada', async () => {
-  const doc = preparar()
-  delete doc.token
-  doc.tokenHash = HASH
+test('un token que no coincide con ningún hash no encuentra nada', async () => {
+  preparar()
   const otro = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   const respuesta = await GET(peticion(otro))
   assert.match(respuesta.headers.get('location'), /estado=usado/)

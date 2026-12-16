@@ -11,13 +11,14 @@ const esOperador = (valor) =>
 
 const comoNumero = (valor) => (valor instanceof Date ? valor.getTime() : valor)
 
-// Igualdad y los operadores que usan las rutas ($gt, $ne, $exists). null casa con ausente.
+// Igualdad y los operadores que usan las rutas ($gt, $lt, $ne, $exists). null casa con ausente.
 function coincideCampo(real, valor) {
   if (!esOperador(valor)) {
     if (valor === null) return real === null || real === undefined
     return real === valor
   }
   return Object.entries(valor).every(([operador, esperado]) => {
+    if (operador === '$lt') return real != null && comoNumero(real) < comoNumero(esperado)
     if (operador === '$gt') return real != null && comoNumero(real) > comoNumero(esperado)
     if (operador === '$ne') return esperado === null ? real != null : real !== esperado
     if (operador === '$exists') return (real !== undefined) === esperado
@@ -49,7 +50,10 @@ const Modelo = {
     if (!coincide(estado.doc, filtro)) return null
     // Con el gancho, el llamador recibe una copia y el gancho puede cambiar el documento
     // «de la base» después: la carrera entre leer y actualizar.
-    if (!estado.despuesDeFindOne) return estado.doc
+    if (!estado.despuesDeFindOne && !estado.modeloVivo) return estado.doc
+    // Modo vivo: el documento es una fila que los updates modifican de verdad y el llamador
+    // recibe una copia, como con Mongo. Sirve para probar cortes y peticiones simultáneas.
+    if (estado.modeloVivo) return { ...estado.doc }
     const leido = { ...estado.doc }
     estado.despuesDeFindOne(estado.doc)
     return leido
@@ -57,11 +61,17 @@ const Modelo = {
 
   async findOneAndUpdate(filtro, actualizacion, opciones) {
     estado.actualizacionesAtomica.push({ filtro, actualizacion, opciones })
+    if (estado.modeloVivo) {
+      if (!coincide(estado.doc, filtro)) return null
+      Object.assign(estado.doc, actualizacion)
+      return { ...estado.doc }
+    }
     return coincide(estado.doc, filtro) ? estado.confirmado : null
   },
 
   async updateOne(filtro, actualizacion) {
     estado.actualizaciones.push({ filtro, actualizacion })
+    if (estado.modeloVivo && coincide(estado.doc, filtro)) Object.assign(estado.doc, actualizacion)
     return { matchedCount: 1, modifiedCount: 1 }
   },
 

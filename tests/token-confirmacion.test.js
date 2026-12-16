@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tokenVigente, VIDA_TOKEN_MS } from '../lib/token-confirmacion.js';
+import { tokenVigente, VIDA_TOKEN_MS, filtroToken, hashToken } from '../lib/token-confirmacion.js';
+import Modelo from './dobles/modelo.mjs';
+import estado, { reiniciar } from './dobles/estado.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (ruta) => readFileSync(join(root, ruta), 'utf8');
@@ -37,4 +39,26 @@ test('la confirmación comprueba la antigüedad antes de confirmar', () => {
   const fuente = leer('app/api/contact/confirm/route.js');
   assert.match(fuente, /tokenVigente/);
   assert.match(fuente, /createdAt/);
+});
+
+// --- filtroToken: solo por hash (hallazgo 006) --------------------------------------
+
+const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+test('una fila heredada con el token en claro y sin tokenHash ya no se encuentra', async () => {
+  reiniciar();
+  estado.doc = { _id: 'viejo', token: TOKEN, confirmado: false, createdAt: new Date() };
+  assert.equal(await Modelo.findOne(filtroToken(TOKEN)), null);
+});
+
+test('una fila con tokenHash se encuentra con el token en claro del enlace', async () => {
+  reiniciar();
+  estado.doc = { _id: 'nuevo', tokenHash: hashToken(TOKEN), token: null, confirmado: false };
+  assert.equal((await Modelo.findOne(filtroToken(TOKEN)))?._id, 'nuevo');
+});
+
+test('un token distinto no encuentra la fila con tokenHash', async () => {
+  reiniciar();
+  estado.doc = { _id: 'nuevo', tokenHash: hashToken(TOKEN) };
+  assert.equal(await Modelo.findOne(filtroToken('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')), null);
 });

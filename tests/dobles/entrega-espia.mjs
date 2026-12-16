@@ -4,6 +4,7 @@ import estado from './estado.mjs'
 
 export async function entregarConfirmacion(args) {
   estado.entregas.push(args)
+  if (estado.entregaComportamiento) return estado.entregaComportamiento(args)
   return estado.entregaResultado
 }
 
