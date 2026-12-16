@@ -2,13 +2,10 @@
 
 ## ⏳ Abierto
 
-- **Auditoría 2026-12-16 (anotado el 2026-12-16):** los siete hallazgos en producción en `222d82f`.
-  Queda `always_creating-2026-12-16-008` (BAJA): en Vercel, `/PROTOTIPOS/` en mayúsculas recibe
-  SAMEORIGIN porque el edge no respeta `experimental.caseSensitiveRoutes`. Solo mismo origen.
-- **Test intermitente** `tests/rate-limit.test.js:79` (ventana de 1 ms con `setTimeout(5)` real): bajo
-  carga falla y tumba `npm run mutaciones`. Pasarlo a reloj simulado.
-- **`node_modules` local desfasado:** Next 16.2.6 y Mongoose 9.6.2 frente al lock (16.4.6 y 9.13.1).
-  `npm ci` antes de la próxima sesión.
+- **Auditoría 2026-12-16:** los siete hallazgos y el `008` en producción. El `008` (mayúsculas de
+  `/PROTOTIPOS` en Vercel) se cerró con `proxy.js` en `b330f55`, verificado con `curl -sI --path-as-is`
+  en producción: variantes en 404 con DENY y `'none'`, la ruta literal en 200 con SAMEORIGIN.
+  `experimental.caseSensitiveRoutes` sigue en `next.config.mjs` aunque Vercel no la respete.
 - **Script de conservación:** publicar el arreglo del 001 no lo ejecuta. Lanzarlo con `--aplicar` es
   decisión de Manuel, con el riesgo aceptado de que recuento e índice no son atómicos.
 
