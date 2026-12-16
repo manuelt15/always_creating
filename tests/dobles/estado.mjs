@@ -18,6 +18,9 @@ export const estado = {
   despuesDeFindOne: null,
   // Se llama tras un findOneAndUpdate que casó: sirve para hacer que la base «tarde».
   trasActualizarAtomico: null,
+  // Se llama al empezar cada findOneAndUpdate de la colección de límites (filtro, cambio): sirve
+  // para mover el reloj entre dos operaciones de una misma petición.
+  antesDeContar: null,
   modeloVivo: false,
   consultas: [],
   actualizaciones: [],
@@ -55,6 +58,7 @@ export function reiniciar() {
   estado.falloFindOne = null
   estado.despuesDeFindOne = null
   estado.trasActualizarAtomico = null
+  estado.antesDeContar = null
   estado.modeloVivo = false
   estado.entregaComportamiento = null
   estado.consultas = []

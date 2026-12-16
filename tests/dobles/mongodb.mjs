@@ -26,6 +26,7 @@ function coleccion(nombre) {
   return {
     async findOneAndUpdate(filtro, cambio, opciones = {}) {
       if (estado.falloMongo) throw estado.falloMongo
+      estado.antesDeContar?.(filtro, cambio)
       let doc = [...docs.values()].find((d) => coincide(d, filtro))
       let insertando = false
       if (!doc) {

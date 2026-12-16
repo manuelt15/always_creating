@@ -206,6 +206,20 @@ const MUTANTES = [
     new: "    const global = await comprobarLimite('contacto:global')",
   },
   {
+    id: 'ip-ventana-nueva-no-cuenta',
+    file: 'app/api/contact/route.js',
+    desc: 'si la ventana global se renueva entre la mirada y el cargo, no se cuenta el tope por IP en la nueva',
+    old: 'if (ip && global.inicio !== miraGlobal.inicio) {',
+    new: 'if (ip && false) {',
+  },
+  {
+    id: 'ip-retry-after-sin-acotar',
+    file: 'app/api/contact/route.js',
+    desc: 'el Retry-After por IP no se acota al fin de la ventana global',
+    old: 'String(Math.min(porIp.reintentarEn, hastaFinGlobal(inicio)))',
+    new: 'String(porIp.reintentarEn)',
+  },
+  {
     id: 'global-limit-1000',
     file: 'lib/rate-limit.js',
     desc: 'tope global 25x mayor',

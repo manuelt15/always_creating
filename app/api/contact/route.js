@@ -92,17 +92,20 @@ export async function POST(request) {
     }
 
     const ip = ipDe(request)
+    // Retry-After de un 429 por IP: nunca más allá del fin de la ventana global de la que cuelga.
+    const hastaFinGlobal = (inicio) => Math.max(1, Math.ceil((inicio + VENTANA_GLOBAL_MS - Date.now()) / 1000))
+    const cortePorIp = (porIp, inicio) => NextResponse.json(
+      { error: 'Too many requests' },
+      { status: 429, headers: { 'Retry-After': String(Math.min(porIp.reintentarEn, hastaFinGlobal(inicio))) } },
+    )
+    const topePorIp = (inicio) => comprobarLimite(`contacto-global-ip:${inicio}:${ip}`, {
+      limite: LIMITE_GLOBAL_POR_IP,
+      ventanaMs: VENTANA_GLOBAL_MS,
+    })
+
     if (ip) {
-      const porIp = await comprobarLimite(`contacto-global-ip:${miraGlobal.inicio}:${ip}`, {
-        limite: LIMITE_GLOBAL_POR_IP,
-        ventanaMs: VENTANA_GLOBAL_MS,
-      })
-      if (!porIp.ok) {
-        return NextResponse.json(
-          { error: 'Too many requests' },
-          { status: 429, headers: { 'Retry-After': String(porIp.reintentarEn) } },
-        )
-      }
+      const porIp = await topePorIp(miraGlobal.inicio)
+      if (!porIp.ok) return cortePorIp(porIp, miraGlobal.inicio)
     }
 
     const global = await comprobarLimite('contacto:global', {
@@ -114,6 +117,15 @@ export async function POST(request) {
         { error: 'Too many requests' },
         { status: 429, headers: { 'Retry-After': String(global.reintentarEn) } },
       )
+    }
+
+    // La ventana global pudo renovarse entre la mirada y el cargo: el tope por IP de arriba se
+    // contó en la ventana vieja. Se cuenta también en la nueva y, si ya está lleno, se corta.
+    // La unidad global ya cargada se queda gastada: no se devuelve (devolverla sería otra
+    // escritura no atómica) y el error va del lado seguro, el techo global nunca se supera.
+    if (ip && global.inicio !== miraGlobal.inicio) {
+      const porIpNueva = await topePorIp(global.inicio)
+      if (!porIpNueva.ok) return cortePorIp(porIpNueva, global.inicio)
     }
 
     // Se resuelve antes de escribir: en producción, si falta NEXT_PUBLIC_SITE_URL, la
