@@ -1,29 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { cargarConfig, cabecerasFinales } from './soporte/cabeceras-next.mjs'
 
-const { pathToRegexp } = createRequire(import.meta.url)('next/dist/compiled/path-to-regexp')
-
-process.env.NODE_ENV = 'production'
-const config = (await import('../next.config.mjs?produccion')).default
-const reglas = await config.headers()
-// Cabeceras finales de la home: reglas que casan con '/', la última gana por clave.
-const cabeceras = Object.fromEntries(
-  reglas
-    .filter((regla) => pathToRegexp(regla.source).test('/'))
-    .flatMap((regla) => regla.headers)
-    .map(({ key, value }) => [key.toLowerCase(), value]),
-)
+const resuelto = await cargarConfig('produccion')
+const { reglas } = resuelto
+// Cabeceras finales de la home con el matcher real de Next.
+const cabeceras = cabecerasFinales(resuelto, '/')
 
 test('las cabeceras se aplican a todas las rutas, no solo a la home', () => {
   assert.equal(reglas[0].source, '/(.*)')
   for (const ruta of ['/lab/hermes-controller', '/api/contact', '/prototipos/hermes-controller/index.html']) {
-    const claves = reglas
-      .filter((regla) => pathToRegexp(regla.source).test(ruta))
-      .flatMap((regla) => regla.headers.map((h) => h.key.toLowerCase()))
-    assert.ok(claves.includes('x-content-type-options'), ruta)
-    assert.ok(claves.includes('x-frame-options'), ruta)
-    assert.ok(claves.includes('content-security-policy'), ruta)
+    const c = cabecerasFinales(resuelto, ruta)
+    assert.equal(c['x-content-type-options'], 'nosniff', ruta)
+    assert.ok(c['x-frame-options'], ruta)
+    assert.ok(c['content-security-policy'], ruta)
   }
 })
 

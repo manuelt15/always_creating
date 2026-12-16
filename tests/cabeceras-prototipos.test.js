@@ -1,27 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { cargarConfig, cabecerasFinales, directiva } from './soporte/cabeceras-next.mjs'
 
-// Resuelve las cabeceras finales de una ruta como lo hace Next: casan todas las reglas
-// de headers() cuyo `source` encaja con la ruta y, si repiten clave, gana la última.
-const require = createRequire(import.meta.url)
-const { pathToRegexp } = require('next/dist/compiled/path-to-regexp')
-
-process.env.NODE_ENV = 'production'
-const config = (await import('../next.config.mjs?prototipos')).default
-const reglas = await config.headers()
-
-function cabecerasDe(ruta) {
-  const finales = {}
-  for (const regla of reglas) {
-    if (!pathToRegexp(regla.source).test(ruta)) continue
-    for (const { key, value } of regla.headers) finales[key.toLowerCase()] = value
-  }
-  return finales
-}
-
-const directiva = (csp, nombre) =>
-  csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${nombre} `) || d === nombre)
+// Las cabeceras finales se resuelven con el matcher real de Next (ver el soporte), no con
+// una reimplementación: así los tests ven lo mismo que `next start`.
+const resuelto = await cargarConfig('prototipos')
+const cabecerasDe = (ruta) => cabecerasFinales(resuelto, ruta)
 
 const PROTOTIPO = '/prototipos/hermes-controller/index.html'
 
@@ -56,5 +40,32 @@ test('ninguna ruta abre el marco a un origen externo', () => {
     const fa = directiva(c['content-security-policy'], 'frame-ancestors')
     assert.doesNotMatch(fa, /https?:|\*/, ruta)
     assert.notEqual(c['x-frame-options'].toUpperCase().startsWith('ALLOW-FROM'), true)
+  }
+})
+
+test('solo la ruta literal en minúsculas /prototipos/ recibe la excepción; el resto del límite, no', () => {
+  const variantes = [
+    '/PROTOTIPOS/hermes-controller/index.html',
+    '/Prototipos/hermes-controller/index.html',
+    '/prototipoS/hermes-controller/index.html',
+    '/prototipos-algo/hermes-controller/index.html',
+    '/prototiposx/index.html',
+    '/%70rototipos/hermes-controller/index.html',
+    '/prototipos%2Fhermes-controller/index.html',
+    '/prototipos%2fhermes-controller/index.html',
+    '/otro/prototipos/hermes-controller/index.html',
+  ]
+  for (const ruta of variantes) {
+    const c = cabecerasDe(ruta)
+    assert.equal(c['x-frame-options'], 'DENY', ruta)
+    assert.equal(directiva(c['content-security-policy'], 'frame-ancestors'), "frame-ancestors 'none'", ruta)
+  }
+})
+
+test('el subárbol literal /prototipos/ y su raíz sí reciben la excepción', () => {
+  for (const ruta of ['/prototipos/hermes-controller/index.html', '/prototipos/hermes-controller/assets/index.js', '/prototipos/a/b/c']) {
+    const c = cabecerasDe(ruta)
+    assert.equal(c['x-frame-options'], 'SAMEORIGIN', ruta)
+    assert.equal(directiva(c['content-security-policy'], 'frame-ancestors'), "frame-ancestors 'self'", ruta)
   }
 })
