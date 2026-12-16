@@ -6,7 +6,7 @@ import { sendEmail } from '@/lib/resend'
 import { contactVerifyEmail } from '@/lib/emails'
 import { validateContact, limpiarTexto } from '@/lib/validation'
 import { EXPERIMENT_SLUGS, getExperiment } from '@/lib/experiments'
-import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
+import { claveCliente, claveDestino, comprobarLimite, LIMITE_GLOBAL, LIMITE_GLOBAL_POR_IP, LIMITE_POR_DESTINO, VENTANA_DESTINO_MS, VENTANA_GLOBAL_MS } from '@/lib/rate-limit'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { siteUrlDe } from '@/lib/site-url'
 import { hashToken } from '@/lib/token-confirmacion'
@@ -71,6 +71,19 @@ export async function POST(request) {
       return NextResponse.json(
         { error: 'Too many requests' },
         { status: 429, headers: { 'Retry-After': String(destino.reintentarEn) } },
+      )
+    }
+
+    // Tope de la IP sobre el cupo global: se mira ANTES de gastarlo, para que una IP que ya
+    // pasó su parte no siga consumiendo el cupo de los demás.
+    const porIp = await comprobarLimite(claveCliente(request, 'contacto-global-ip'), {
+      limite: LIMITE_GLOBAL_POR_IP,
+      ventanaMs: VENTANA_GLOBAL_MS,
+    })
+    if (!porIp.ok) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': String(porIp.reintentarEn) } },
       )
     }
 
