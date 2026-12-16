@@ -360,17 +360,17 @@ const MUTANTES = [
     new: "  return new Date(creado.getTime() + VIDA_TOKEN_MS)",
   },
   {
-    id: 'filtro-sin-token-claro',
+    id: 'filtro-con-token-claro',
     file: 'lib/token-confirmacion.js',
-    desc: 'filtroToken sin la rama del token en claro',
-    old: "return { $or: [{ tokenHash: hashToken(token) }, { token }] }",
-    new: "return { tokenHash: hashToken(token) }",
+    desc: 'filtroToken vuelve a aceptar el token en claro de filas heredadas',
+    old: "return { tokenHash: hashToken(token) }",
+    new: "return { $or: [{ tokenHash: hashToken(token) }, { token }] }",
   },
   {
     id: 'filtro-solo-token-claro',
     file: 'lib/token-confirmacion.js',
-    desc: 'filtroToken sin la rama del hash',
-    old: "return { $or: [{ tokenHash: hashToken(token) }, { token }] }",
+    desc: 'filtroToken busca solo por el token en claro, sin hash',
+    old: "return { tokenHash: hashToken(token) }",
     new: "return { token }",
   },
   {

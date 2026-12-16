@@ -24,7 +24,8 @@ beforeEach(async () => {
 function preparar({ resultado = true, createdAt = new Date() } = {}) {
   const doc = {
     _id: 'm1',
-    token: TOKEN,
+    tokenHash: HASH,
+    token: null,
     confirmado: false,
     confirmadoEn: null,
     createdAt,
@@ -289,45 +290,41 @@ test('un cuerpo por encima del tope devuelve la página de error, no un 500', as
 test('un mensaje nuevo (solo tokenHash) se encuentra y se confirma con el token en claro del enlace', async () => {
   const doc = preparar()
   delete doc.token
-  doc.tokenHash = HASH
   const respuesta = await POST(envio())
   assert.match(respuesta.headers.get('location'), /estado=ok/)
   assert.equal(estado.entregas.length, 1)
   assert.equal(estado.actualizacionesAtomica[0].actualizacion.tokenHash, HASH)
 })
 
-test('un mensaje antiguo con token en claro y sin tokenHash se confirma y se migra', async () => {
+test('una fila heredada con el token en claro y sin tokenHash ya no se confirma ni se entrega', async () => {
   const doc = preparar()
-  assert.equal(doc.tokenHash, undefined)
-  assert.equal(doc.token, TOKEN)
+  delete doc.tokenHash
+  doc.token = TOKEN
   const respuesta = await POST(envio())
-  assert.match(respuesta.headers.get('location'), /estado=ok/)
-  const { actualizacion } = estado.actualizacionesAtomica[0]
-  assert.equal(actualizacion.tokenHash, HASH)
-  assert.equal(actualizacion.token, null, 'el valor en claro se vacía')
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
+  assert.equal(estado.actualizacionesAtomica.length, 0)
+  assert.equal(estado.entregas.length, 0)
 })
 
-test('el GET encuentra también el mensaje antiguo con token en claro', async () => {
-  preparar()
+test('el GET tampoco ofrece el botón para una fila heredada con el token en claro', async () => {
+  const doc = preparar()
+  delete doc.tokenHash
+  doc.token = TOKEN
   const respuesta = await GET(peticion())
-  assert.match(respuesta.headers.get('location'), /estado=pendiente/)
+  assert.match(respuesta.headers.get('location'), /estado=usado/)
 })
 
-test('la consulta busca por tokenHash, no solo por el token en claro', async () => {
+test('la consulta busca por tokenHash y exige confirmado:false', async () => {
   preparar()
   await GET(peticion())
   const filtro = estado.consultas[0]
-  assert.ok(
-    filtro.$or.some((rama) => rama.tokenHash === HASH),
-    'tiene que buscar por el hash',
-  )
+  assert.equal(filtro.tokenHash, HASH)
+  assert.equal(filtro.token, undefined, 'no busca por el token en claro')
   assert.equal(filtro.confirmado, false)
 })
 
-test('un token que no coincide con ningún hash ni token no encuentra nada', async () => {
-  const doc = preparar()
-  delete doc.token
-  doc.tokenHash = HASH
+test('un token que no coincide con ningún hash no encuentra nada', async () => {
+  preparar()
   const otro = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   const respuesta = await GET(peticion(otro))
   assert.match(respuesta.headers.get('location'), /estado=usado/)
