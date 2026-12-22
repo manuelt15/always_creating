@@ -1,9 +1,10 @@
 import Link from 'next/link'
+import DitherField from '@/components/DitherField'
 import { KINDS, STATUS, formatDate } from '@/lib/experiments'
 
 export default function ExperimentCard({ experiment }) {
-  const { slug, number, kind, title, date, status, medium, summary, images } = experiment
-  const cover = kind === 'design' ? images?.[0] : null
+  const { slug, number, kind, title, date, status, medium, summary, images, cover } = experiment
+  const src = cover === 'dither' ? null : (cover ?? images?.[0]?.src)
 
   return (
     <Link
@@ -11,15 +12,20 @@ export default function ExperimentCard({ experiment }) {
       scroll={false}
       className="group flex h-full flex-col border border-line bg-surface card-press hover:border-line-strong"
     >
-      {cover ? (
+      {src ? (
         <div className="scanlines relative h-28 overflow-hidden bg-ink sm:h-36">
           <img
-            src={cover.src}
+            src={src}
             alt=""
             loading="lazy"
             decoding="async"
             className="h-full w-full object-cover object-top opacity-80 transition-opacity duration-150 group-hover:opacity-100"
           />
+        </div>
+      ) : cover === 'dither' ? (
+        <div className="relative h-28 overflow-hidden bg-ink sm:h-36">
+          <div aria-hidden className="dither-gradient absolute inset-0 opacity-[0.28]" />
+          <DitherField className="absolute inset-0" />
         </div>
       ) : (
         <div

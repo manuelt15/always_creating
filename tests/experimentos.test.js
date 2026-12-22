@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXPERIMENTS, STATUS, KINDS } from '../lib/experiments.js';
+import * as registroLib from '../lib/experiments.js';
+import { cargar, require } from './soporte/jsx.mjs';
+
+const { EXPERIMENTS, STATUS, KINDS } = registroLib;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -49,4 +52,25 @@ test('ya no queda rastro de artistas ni newsletter', () => {
   for (const ruta of ['app/artists', 'app/api/artists', 'app/api/newsletter', 'lib/models/Artist.js', 'lib/models/NewsletterSubscriber.js']) {
     assert.equal(existsSync(join(root, ruta)), false, ruta);
   }
+});
+
+test('la card enseña la portada: la imagen del experimento o el campo dither en vivo', async () => {
+  const { createElement } = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const ExperimentCard = await cargar('components/ExperimentCard.jsx', {
+    'next/link': ({ children, href }) => createElement('a', { href }, children),
+    '@/components/DitherField': () => createElement('canvas'),
+    '@/lib/experiments': registroLib,
+  });
+  const pintar = (slug) =>
+    renderToStaticMarkup(createElement(ExperimentCard, { experiment: registroLib.getExperiment(slug) }));
+
+  for (const slug of ['aqua', 'hermes-controller']) {
+    const src = `/lab/${slug}/portada.jpg`;
+    assert.ok(pintar(slug).includes(`src="${src}"`), slug);
+    assert.ok(existsSync(join(root, 'public', src)), src);
+  }
+  assert.ok(pintar('designers').includes('src="/lab/designers/manifiesto.jpg"'));
+  assert.ok(pintar('campo-dither').includes('<canvas'));
+  assert.ok(!pintar('retratos-un-bit').includes('<canvas'));
 });
