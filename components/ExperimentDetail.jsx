@@ -14,9 +14,14 @@ export default function ExperimentDetail({ experiment, volver, Titulo = 'h1', Re
     <>
       <section>
         <div className="shell pb-10 pt-10 sm:pb-12 sm:pt-14">
-          {volver}
+          {/* En el panel no hay enlace de vuelta y el número ya está en su cabecera. */}
+          {volver ? (
+            <>
+              {volver}
 
-          <p className={volver ? 'label mt-10 text-accent' : 'label text-accent'}>E/{number}</p>
+              <p className="label mt-10 text-accent">E/{number}</p>
+            </>
+          ) : null}
           <Titulo className="mt-4 text-title text-paper">{title}</Titulo>
           <Resumen className="body-copy mt-6 max-w-[52ch]">{summary}</Resumen>
 

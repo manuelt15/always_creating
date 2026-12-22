@@ -21,7 +21,7 @@ export default function CommentDialog({ experiment, experiments }) {
     <Dialog onOpenChange={(open) => open && setRound((n) => n + 1)}>
       <DialogTrigger className="btn-primary px-4 py-2.5">Comentar</DialogTrigger>
       <DialogBackdrop className="comment-backdrop" />
-      <DialogContent className="comment-dialog" initialFocus="#contact-message">
+      <DialogContent className="comment-dialog" initialFocus='[name="message"]'>
         <div className="dither-rule-strong" aria-hidden />
 
         <div className="flex items-start justify-between gap-6 px-5 pt-6 sm:px-8 sm:pt-8">

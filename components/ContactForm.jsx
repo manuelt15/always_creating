@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown } from 'lucide-react'
 import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
@@ -55,6 +55,8 @@ export default function ContactForm({
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState('idle')
   const successRef = useRef(null)
+  // La portada y el diálogo de "Comentar" pueden convivir: cada formulario con sus ids.
+  const idBase = useId()
 
   // Al enviar, el botón desaparece: el foco pasa al aviso para no perderse.
   useEffect(() => {
@@ -76,7 +78,7 @@ export default function ContactForm({
     if (Object.keys(nextErrors).length > 0) {
       setStatus('idle')
       const first = FIELDS.find((field) => nextErrors[field])
-      document.getElementById(`contact-${first}`)?.focus()
+      document.getElementById(`${idBase}-${first}`)?.focus()
       return
     }
 
@@ -185,7 +187,7 @@ export default function ContactForm({
         <Field name="name" invalid={errors.name ? true : undefined} className="block">
           <FieldLabel className="field-label">Nombre</FieldLabel>
           <Input
-            id="contact-name"
+            id={`${idBase}-name`}
             name="name"
             type="text"
             placeholder="Cómo te llamas"
@@ -199,7 +201,7 @@ export default function ContactForm({
         <Field name="email" invalid={errors.email ? true : undefined} className="block">
           <FieldLabel className="field-label">Correo</FieldLabel>
           <Input
-            id="contact-email"
+            id={`${idBase}-email`}
             name="email"
             type="email"
             inputMode="email"
@@ -221,7 +223,7 @@ export default function ContactForm({
           </span>
         </div>
         <Textarea
-          id="contact-message"
+          id={`${idBase}-message`}
           name="message"
           placeholder={PLACEHOLDERS[form.kind]}
           value={form.message}
