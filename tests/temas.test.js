@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cargar, require } from './soporte/jsx.mjs';
+import * as temas from '../lib/theme.js';
 import { THEMES, DEFAULT_THEME, themeBootScript } from '../lib/theme.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,4 +39,17 @@ test('el script de arranque solo acepta temas conocidos', () => {
 test('no quedan colores fijos del tema azul fuera de los tokens', () => {
   const sinTokens = css.replace(/:root[^{]*\{[^}]*\}/g, '');
   assert.doesNotMatch(sinTokens, /rgba\(4, 10, 30|#1F4FEF|#A8C4FF/i);
+});
+
+test('el selector solo enseña cuadros de color, pero cada uno conserva su nombre accesible', async () => {
+  const { createElement } = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const ThemeSwitcher = await cargar('components/ThemeSwitcher.jsx', { '@/lib/theme': temas });
+  const html = renderToStaticMarkup(createElement(ThemeSwitcher));
+  assert.equal(html.replace(/<[^>]*>/g, '').trim(), '');
+  assert.match(html, /aria-label="Tema de color"/);
+  for (const { label, swatch } of THEMES) {
+    assert.ok(html.includes(`aria-label="${label}"`), label);
+    assert.ok(html.includes(`background:${swatch}`), swatch);
+  }
 });

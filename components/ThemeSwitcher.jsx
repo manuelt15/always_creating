@@ -32,26 +32,27 @@ export default function ThemeSwitcher() {
   }
 
   return (
-    <div className="mt-8">
-      <p id="theme-label" className="label">Tema</p>
-      <SegmentedControl
-        aria-labelledby="theme-label"
-        value={theme}
-        onValueChange={change}
-        className="theme-switch mt-3"
-      >
-        <SegmentedControlIndicator className="theme-switch-indicator" />
-        {THEMES.map((option) => (
-          <SegmentedControlItem key={option.id} value={option.id} className="theme-switch-item">
-            <span
-              aria-hidden
-              className="block h-2.5 w-2.5 shrink-0 border border-line-strong"
-              style={{ background: option.swatch }}
-            />
-            {option.label}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>
-    </div>
+    <SegmentedControl
+      aria-label="Tema de color"
+      value={theme}
+      onValueChange={change}
+      className="theme-switch mt-8"
+    >
+      <SegmentedControlIndicator className="theme-switch-indicator" />
+      {THEMES.map((option) => (
+        <SegmentedControlItem
+          key={option.id}
+          value={option.id}
+          aria-label={option.label}
+          className="theme-switch-item"
+        >
+          <span
+            aria-hidden
+            className="block h-4 w-4 border border-line-strong"
+            style={{ background: option.swatch }}
+          />
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
   )
 }

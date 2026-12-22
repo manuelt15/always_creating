@@ -423,7 +423,7 @@
 
   /* Selector de tema del hero */
   .theme-switch {
-    @apply relative isolate inline-grid grid-cols-3 border border-line bg-ink;
+    @apply relative isolate inline-grid grid-flow-col border border-line bg-ink;
   }
 
   .theme-switch-indicator {
@@ -441,11 +441,7 @@
   }
 
   .theme-switch-item {
-    @apply flex h-10 items-center gap-2 px-3.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ash transition-colors duration-150 hover:text-paper focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-4 focus-visible:outline-accent sm:text-[11px];
-  }
-
-  .theme-switch-item[data-checked] {
-    @apply text-paper;
+    @apply grid h-11 w-11 place-items-center focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-4 focus-visible:outline-accent;
   }
 
   @media (prefers-reduced-motion: reduce) {
