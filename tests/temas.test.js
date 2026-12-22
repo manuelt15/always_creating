@@ -53,3 +53,28 @@ test('el selector solo enseña cuadros de color, pero cada uno conserva su nombr
     assert.ok(html.includes(`background:${swatch}`), swatch);
   }
 });
+
+const luminancia = (hex) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contraste = (a, b) => {
+  const [alto, bajo] = [luminancia(a), luminancia(b)].sort((m, n) => n - m);
+  return (alto + 0.05) / (bajo + 0.05);
+};
+
+test('hay seis temas y todos se leen: 4,5:1 o más en texto y botones', () => {
+  assert.deepEqual(THEMES.map((t) => t.id), ['azul', 'naranja', 'mono', 'fosforo', 'rosa', 'violeta']);
+  for (const { id, swatch, ink } of THEMES) {
+    const tema = bloque(id === DEFAULT_THEME ? ':root {' : `:root[data-theme='${id}'] {`);
+    const valor = (token) => tema.match(new RegExp(`${token}: (#[0-9A-F]{6});`, 'i'))[1];
+    assert.equal(valor('--ink'), ink, `${id}: ink`);
+    assert.equal(valor('--fill'), swatch, `${id}: muestra`);
+    for (const [texto, fondo] of [['--paper', '--ink'], ['--accent', '--ink'], ['--accent', '--surface'], ['--ash', '--surface-raised'], ['--on-fill', '--fill']]) {
+      const c = contraste(valor(texto), valor(fondo));
+      assert.ok(c >= 4.5, `${id}: ${texto} sobre ${fondo} da ${c.toFixed(2)}`);
+    }
+  }
+});

@@ -20,7 +20,7 @@
   --dither: 80, 128, 255;
 }
 
-/* Curvas de movimiento, comunes a los tres temas */
+/* Curvas de movimiento, comunes a todos los temas */
 :root {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -54,6 +54,48 @@
   --surface: #121212;
   --surface-raised: #1A1A1A;
   --dither: 225, 225, 225;
+}
+
+:root[data-theme='fosforo'] {
+  --ink: #04100A;
+  --paper: #E6FFEF;
+  --accent: #7DF5A5;
+  --fill: #22D964;
+  --on-fill: #04100A;
+  --ash: #86B598;
+  --line: #143523;
+  --line-strong: #1F5637;
+  --surface: #08190F;
+  --surface-raised: #0D2416;
+  --dither: 52, 230, 112;
+}
+
+:root[data-theme='rosa'] {
+  --ink: #14060D;
+  --paper: #FFECF4;
+  --accent: #FF9CC5;
+  --fill: #FF3D8B;
+  --on-fill: #14060D;
+  --ash: #C592A9;
+  --line: #3E1628;
+  --line-strong: #64233F;
+  --surface: #1E0A14;
+  --surface-raised: #2A0F1C;
+  --dither: 255, 76, 146;
+}
+
+:root[data-theme='violeta'] {
+  --ink: #0C0618;
+  --paper: #F2EBFF;
+  --accent: #C9AEFF;
+  --fill: #7C3AED;
+  --on-fill: #F2EBFF;
+  --ash: #A493C9;
+  --line: #2A1753;
+  --line-strong: #43277F;
+  --surface: #140B27;
+  --surface-raised: #1D1037;
+  --dither: 152, 92, 255;
 }
 
 @layer base {

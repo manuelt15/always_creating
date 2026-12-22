@@ -2,7 +2,7 @@
 
 ![always creating: portada con el titular sobre el campo dither azul](docs/portada.webp)
 
-Laboratorio personal de Manuel Torres: una forma de entrenar la creatividad. Ideas escritas, código, diseños y experimentos sin terminar, con un formulario para que la gente deje ideas o comentarios. El trabajo profesional vive aparte, en el portafolio (`lib/site.js`). La identidad visual es dither / 1-bit, con tres temas de color (azul, naranja y mono) y tipografía editorial. La web está en español; solo el nombre, always creating, va en inglés.
+Laboratorio personal de Manuel Torres: una forma de entrenar la creatividad. Ideas escritas, código, diseños y experimentos sin terminar, con un formulario para que la gente deje ideas o comentarios. El trabajo profesional vive aparte, en el portafolio (`lib/site.js`). La identidad visual es dither / 1-bit, con seis temas de color (azul, naranja, mono, fósforo, rosa y violeta) y tipografía editorial. La web está en español; solo el nombre, always creating, va en inglés.
 
 Rutas:
 
@@ -117,7 +117,7 @@ El campo dither animado del hero no es un PNG: es un canvas en `components/Dithe
 
 ## Diseño e interfaz
 
-- Tres temas de color (azul, naranja y mono) que se eligen en el hero y se recuerdan en el navegador. Colores en `app/globals.css`, nombres en `lib/theme.js`. Ver `DESIGN.md`.
+- Seis temas de color (azul, naranja, mono, fósforo, rosa y violeta) que se eligen en el hero y se recuerdan en el navegador. Colores en `app/globals.css`, nombres en `lib/theme.js`. Ver `DESIGN.md`.
 
 - `components/ContactForm.jsx` usa `Field`, `FieldLabel` y `FieldError` de `@ui-sdk/react` para conectar etiqueta, error y control, y `SegmentedControl` para elegir entre idea y comentario. El experimento se elige con un `<select>` nativo.
 - La cabecera se apoya sobre el campo dither del hero: sin borde inferior, sin fondo sólido y sin línea en el menú móvil. El velo superior del hero mantiene el contraste de las etiquetas.

@@ -2,13 +2,13 @@
 
 Sistema visual del sitio, leído del código real: `app/globals.css`, `tailwind.config.js`, `app/layout.js` y los componentes de `components/`. Si algo no está aquí, no existe.
 
-La identidad es dither / 1-bit / CRT: fondo oscuro, tramas de puntos, un acento de texto y superficies de grano, en tres temas de color (azul, naranja y mono). Nada de degradados suaves, cristales ni tarjetas redondeadas. Esquinas rectas, tipografía editorial y una sola página que se lee de arriba abajo.
+La identidad es dither / 1-bit / CRT: fondo oscuro, tramas de puntos, un acento de texto y superficies de grano, en seis temas de color (azul, naranja, mono, fósforo, rosa y violeta). Nada de degradados suaves, cristales ni tarjetas redondeadas. Esquinas rectas, tipografía editorial y una sola página que se lee de arriba abajo.
 
 El comportamiento de los diálogos y de los campos viene de `@ui-sdk/react`; los estilos son nuestros. ui-sdk resuelve foco, Escape, scroll bloqueado y relaciones ARIA, no la capa visual.
 
 ## Paleta y temas
 
-Tres temas: **Azul** (por defecto, sacado de una referencia de cartel), **Naranja** y **Mono**. Se eligen con el selector del hero (`components/ThemeSwitcher.jsx`, `SegmentedControl` de ui-sdk). La elección se guarda en `localStorage` (`ac-theme`) y un script en `<head>` (`lib/theme.js`) pone `data-theme` en `<html>` antes de pintar, para que no parpadee. El azul vive en `:root`; los otros dos, en `:root[data-theme='…']` de `app/globals.css`, con los mismos tokens. Nada en los componentes usa un color fijo: todo pasa por tokens, y los velos y sombras usan `color-mix` sobre ellos.
+Seis temas: **Azul** (por defecto, sacado de una referencia de cartel), **Naranja**, **Mono**, **Fósforo**, **Rosa** y **Violeta**. Se eligen con el selector del hero (`components/ThemeSwitcher.jsx`, `SegmentedControl` de ui-sdk): solo cuadros de color de 44x44 al tacto, con el nombre para lectores de pantalla. La elección se guarda en `localStorage` (`ac-theme`) y un script en `<head>` (`lib/theme.js`) pone `data-theme` en `<html>` antes de pintar, para que no parpadee. El azul vive en `:root`; los demás, en `:root[data-theme='…']` de `app/globals.css`, con los mismos tokens. Nada en los componentes usa un color fijo: todo pasa por tokens, y los velos y sombras usan `color-mix` sobre ellos.
 
 Tokens semánticos:
 
@@ -18,37 +18,37 @@ Tokens semánticos:
 - `--fill` relleno (botones, indicador del selector de tipo, selección, tinte del degradado) y `--on-fill` el texto encima.
 - `--dither` color del punto del campo animado, en `r, g, b`. `components/DitherField.jsx` lo lee y repinta al cambiar de tema.
 
-| Token | Azul | Naranja | Mono |
-| --- | --- | --- | --- |
-| `--ink` | `#040A1E` | `#120A06` | `#0A0A0A` |
-| `--paper` | `#E6EEFF` | `#FFF1E8` | `#EDEDED` |
-| `--accent` | `#A8C4FF` | `#FFA673` | `#FFFFFF` |
-| `--fill` | `#1F4FEF` | `#FF5C1F` | `#EDEDED` |
-| `--on-fill` | `#E6EEFF` | `#120A06` | `#0A0A0A` |
-| `--ash` | `#8A9DC8` | `#C29A84` | `#9B9B9B` |
-| `--line` | `#172458` | `#3A2416` | `#262626` |
-| `--line-strong` | `#263A86` | `#5C3920` | `#3D3D3D` |
-| `--surface` | `#081030` | `#1C110B` | `#121212` |
-| `--surface-raised` | `#0D1840` | `#26170E` | `#1A1A1A` |
-| `--dither` | `80, 128, 255` | `255, 104, 40` | `225, 225, 225` |
+| Token | Azul | Naranja | Mono | Fósforo | Rosa | Violeta |
+| --- | --- | --- | --- | --- | --- | --- |
+| `--ink` | `#040A1E` | `#120A06` | `#0A0A0A` | `#04100A` | `#14060D` | `#0C0618` |
+| `--paper` | `#E6EEFF` | `#FFF1E8` | `#EDEDED` | `#E6FFEF` | `#FFECF4` | `#F2EBFF` |
+| `--accent` | `#A8C4FF` | `#FFA673` | `#FFFFFF` | `#7DF5A5` | `#FF9CC5` | `#C9AEFF` |
+| `--fill` | `#1F4FEF` | `#FF5C1F` | `#EDEDED` | `#22D964` | `#FF3D8B` | `#7C3AED` |
+| `--on-fill` | `#E6EEFF` | `#120A06` | `#0A0A0A` | `#04100A` | `#14060D` | `#F2EBFF` |
+| `--ash` | `#8A9DC8` | `#C29A84` | `#9B9B9B` | `#86B598` | `#C592A9` | `#A493C9` |
+| `--line` | `#172458` | `#3A2416` | `#262626` | `#143523` | `#3E1628` | `#2A1753` |
+| `--line-strong` | `#263A86` | `#5C3920` | `#3D3D3D` | `#1F5637` | `#64233F` | `#43277F` |
+| `--surface` | `#081030` | `#1C110B` | `#121212` | `#08190F` | `#1E0A14` | `#140B27` |
+| `--surface-raised` | `#0D1840` | `#26170E` | `#1A1A1A` | `#0D2416` | `#2A0F1C` | `#1D1037` |
+| `--dither` | `80, 128, 255` | `255, 104, 40` | `225, 225, 225` | `52, 230, 112` | `255, 76, 146` | `152, 92, 255` |
 
 Contrastes medidos con la fórmula WCAG:
 
-| Combinación | Azul | Naranja | Mono |
-| --- | --- | --- | --- |
-| `paper` sobre `ink` | 16.90:1 | 17.73:1 | 16.91:1 |
-| `accent` sobre `ink` | 11.25:1 | 10.22:1 | 19.80:1 |
-| `accent` sobre `surface` | 10.65:1 | 9.66:1 | 18.73:1 |
-| `ash` sobre `ink` | 7.25:1 | 7.70:1 | 7.12:1 |
-| `ash` sobre `surface-raised` | 6.33:1 | 6.81:1 | 6.26:1 |
-| `on-fill` sobre `fill` (botón) | 5.27:1 | 6.35:1 | 16.91:1 |
+| Combinación | Azul | Naranja | Mono | Fósforo | Rosa | Violeta |
+| --- | --- | --- | --- | --- | --- | --- |
+| `paper` sobre `ink` | 16.90:1 | 17.73:1 | 16.91:1 | 18.38:1 | 17.48:1 | 17.16:1 |
+| `accent` sobre `ink` | 11.25:1 | 10.22:1 | 19.80:1 | 14.28:1 | 10.19:1 | 10.41:1 |
+| `accent` sobre `surface` | 10.65:1 | 9.66:1 | 18.73:1 | 13.38:1 | 9.75:1 | 9.92:1 |
+| `ash` sobre `ink` | 7.25:1 | 7.70:1 | 7.12:1 | 8.38:1 | 7.59:1 | 7.20:1 |
+| `ash` sobre `surface-raised` | 6.33:1 | 6.81:1 | 6.26:1 | 7.09:1 | 6.81:1 | 6.43:1 |
+| `on-fill` sobre `fill` (botón) | 5.27:1 | 6.35:1 | 16.91:1 | 10.31:1 | 5.93:1 | 4.91:1 |
 
 En azul, `fill` sobre `ink` da 3.21:1: el relleno nunca se usa como texto.
 
 Reglas de color:
 
 - `fill` es relleno, nunca texto. Lo que va encima de `fill` es siempre `on-fill`.
-- El acento de texto es `accent`. Funciona sobre `ink` y `surface` en los tres temas.
+- El acento de texto es `accent`. Funciona sobre `ink` y `surface` en todos los temas.
 - Un tema nuevo se añade en `lib/theme.js` y con un bloque `:root[data-theme='…']` que redefina todos los tokens. El test `tests/temas.test.js` lo comprueba.
 - El gris de etiquetas es `ash`, nunca papel al 60 %. La opacidad no se usa para texto pequeño.
 - El rojo no existe en la paleta. Los errores de campo se escriben en `accent` y el campo lleva el borde `accent`; el error de servidor, en `paper` con un borde izquierdo de 1 px.
@@ -176,4 +176,4 @@ Criterios de Emil Kowalski: solo se anima lo que tiene un motivo, casi todo por 
 - Enlaces externos con aviso para lectores de pantalla ("se abre en una pestaña nueva").
 - Campos con etiqueta, control y error conectados por `Field` (`aria-describedby`, `aria-invalid`).
 - `prefers-reduced-motion` desactiva animaciones, scroll suave y transiciones. El campo dither del hero pinta un fotograma estático.
-- Ningún texto pequeño sobre dither crudo. El contraste mínimo usado es 5.13:1; en la franja de la cabecera, `ash` se mantiene por encima de 5.6:1.
+- Ningún texto pequeño sobre dither crudo. El contraste mínimo usado es 4.91:1 (botón en violeta); en la franja de la cabecera, `ash` se mantiene por encima de 5.6:1.
