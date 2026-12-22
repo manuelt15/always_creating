@@ -546,6 +546,16 @@
     background: var(--line-strong);
   }
 
+  /* Carrusel de imágenes: el foco de teclado cae en la ventana, que se mueve con las flechas. */
+  .carrusel-ventana {
+    scrollbar-width: none;
+  }
+
+  .carrusel-ventana:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+  }
+
   /* La puerta: idea o comentario */
   .door-kind {
     @apply relative isolate grid h-[50px] w-full grid-cols-2 border border-line bg-ink;

@@ -1,31 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { cargar, require } from './soporte/jsx.mjs'
 import * as validacion from '../lib/validation.js'
 import * as registro from '../lib/experiments.js'
-
-// Sin DOM ni dependencias nuevas: el JSX se compila con el SWC que trae Next y se
-// evalúa en memoria, cambiando solo los módulos que se le pasan en `dobles`.
-const require = createRequire(import.meta.url)
-const { loadBindings, transform } = require('next/dist/build/swc')
-await loadBindings()
-
-async function cargar(ruta, dobles = {}) {
-  const fuente = readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8')
-  const { code } = await transform(fuente, {
-    jsc: {
-      parser: { syntax: 'ecmascript', jsx: true },
-      transform: { react: { runtime: 'automatic' } },
-      target: 'es2022',
-    },
-    module: { type: 'commonjs' },
-  })
-  const modulo = { exports: {} }
-  const pedir = (nombre) => dobles[nombre] ?? require(nombre)
-  new Function('require', 'module', 'exports', code)(pedir, modulo, modulo.exports)
-  return modulo.exports.default
-}
 
 const { createElement, Fragment } = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
@@ -94,6 +71,7 @@ test('Comentar enfoca el mensaje de su propio diálogo, no el de la portada', as
 test('el número sobre el título sale en la página completa y no en el panel', async () => {
   const ExperimentDetail = await cargar('components/ExperimentDetail.jsx', {
     '@/components/CommentDialog': () => null,
+    '@/components/ImageCarousel': () => null,
     '@/lib/experiments': registro,
     '@/lib/experiment-components': { EXPERIMENT_COMPONENTS: {} },
   })

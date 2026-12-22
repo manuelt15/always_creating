@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { cargar } from './soporte/jsx.mjs'
+import * as panel from '../lib/panel-experimento.js'
 import { crearCierre, panelVisible, vigilarLado } from '../lib/panel-experimento.js'
 
 const leer = (relativa) => readFileSync(new URL(`../${relativa}`, import.meta.url), 'utf8')
@@ -87,4 +89,47 @@ test('la página completa y la interceptada pintan ExperimentDetail, y @panel ti
 
 test('abrir el panel desde una card no mueve el scroll de la portada', () => {
   assert.match(leer('components/ExperimentCard.jsx'), /scroll=\{false\}/)
+})
+
+test('el Drawer se monta cerrado y se abre después: si nace abierto, no anima la entrada', async () => {
+  // Hooks mínimos: los efectos corren tras pintar y se repinta mientras cambie el estado.
+  const estados = []
+  const previas = []
+  let i, pendientes, cambio
+  const react = {
+    useState: (inicial) => {
+      const n = i++
+      if (!(n in estados)) estados[n] = typeof inicial === 'function' ? inicial() : inicial
+      return [estados[n], (v) => { if (estados[n] !== v) { estados[n] = v; cambio = true } }]
+    },
+    useEffect: (efecto, deps) => {
+      const n = i++
+      if (!previas[n] || deps.some((d, k) => d !== previas[n][k])) pendientes.push(efecto)
+      previas[n] = deps
+    },
+  }
+  const { Drawer } = await import('@ui-sdk/react/drawer')
+  const ExperimentPanel = await cargar('components/ExperimentPanel.jsx', {
+    react,
+    'next/navigation': { useRouter: () => ({ back() {} }), usePathname: () => '/lab/x' },
+    'lucide-react': { X: () => null },
+    '@ui-sdk/react/drawer': { Drawer, DrawerBackdrop: 'div', DrawerClose: 'button', DrawerContent: 'div' },
+    '@/lib/panel-experimento': panel,
+  })
+
+  const abiertos = []
+  globalThis.window = ventanaDe(1440)
+  try {
+    do {
+      i = 0
+      pendientes = []
+      cambio = false
+      const arbol = ExperimentPanel({ slug: 'x', number: '001', children: null })
+      if (arbol) abiertos.push(arbol.props.open)
+      pendientes.forEach((efecto) => efecto())
+    } while (cambio)
+  } finally {
+    delete globalThis.window
+  }
+  assert.deepEqual(abiertos, [false, true])
 })

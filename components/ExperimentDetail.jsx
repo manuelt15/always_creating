@@ -1,4 +1,5 @@
 import CommentDialog from '@/components/CommentDialog'
+import ImageCarousel from '@/components/ImageCarousel'
 import { EXPERIMENTS, KINDS, STATUS, formatDate } from '@/lib/experiments'
 import { EXPERIMENT_COMPONENTS } from '@/lib/experiment-components'
 
@@ -60,9 +61,11 @@ export default function ExperimentDetail({ experiment, volver, Titulo = 'h1', Re
             <div className="p-4 sm:p-6 lg:p-8">
               {Experiment ? <Experiment /> : null}
 
-              {kind === 'design' ? (
+              {kind === 'design' && images?.length > 1 ? <ImageCarousel title={title} images={images} /> : null}
+
+              {kind === 'design' && images?.length === 1 ? (
                 <div className="grid gap-8">
-                  {(images || []).map((image) => (
+                  {images.map((image) => (
                     <figure key={image.src}>
                       <div className="border border-line bg-ink">
                         <img

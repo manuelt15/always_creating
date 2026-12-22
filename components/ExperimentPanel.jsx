@@ -20,8 +20,11 @@ export default function ExperimentPanel({ slug, number, children }) {
 
   useEffect(() => vigilarLado(window, setLado), [])
 
-  // Se abre ya montado para que la entrada se anime y el foco sepa de dónde venía.
-  useEffect(() => setAbierto(true), [])
+  // El Drawer se monta cerrado y se abre en el siguiente paso: si nace abierto, aparece de golpe.
+  const montado = lado !== null
+  useEffect(() => {
+    if (montado) setAbierto(true)
+  }, [montado])
 
   // Con el atrás del navegador el panel desaparece sin cerrarse: el foco vuelve a la card.
   useEffect(
