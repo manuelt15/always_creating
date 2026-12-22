@@ -110,3 +110,17 @@ La pasada de las 05:46 leyó el árbol anterior y el arreglo del GET entró a la
 problema quedó como hallazgo `abierto` (ALTA) y como arreglo `verificado`. Antes de dar por
 abierto un hallazgo, comparar la fecha del registro con el último commit que toca esa ruta.
 
+## Un vídeo en `data:` se ve en local y no en producción
+
+La CSP no tiene `media-src`, así que cae en `default-src 'self'` y bloquea `data:`. En desarrollo no hay CSP y
+parece que funciona. **El vídeo va como archivo del propio sitio, y se prueba con `next start`, no con `next dev`.**
+
+## Un Drawer que nace abierto no anima la entrada
+
+Corrección de Manuel: el panel abría de golpe y cerraba fluido. Causa: el lado y `open` se fijaban en el mismo
+efecto, y el primer pintado ya era abierto. **Se monta cerrado y se abre en el paso siguiente.** Hay test.
+
+## Con rutas interceptadas, el slot sigue vivo al navegar
+
+Next conserva `@panel` en navegación blanda: desde "Comentar" a `/privacidad` el panel se quedaba encima. Se
+pinta solo si la ruta es `/lab/<slug>`. No usar un catch-all en el slot, que puede romper la 404.

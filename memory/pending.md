@@ -29,6 +29,11 @@
   control, para ver si el modelo de estado aguanta cuando la red falla o el aparato no responde.
 - **Actualizar el prototipo dentro de la web** es manual: `npx vite build --base=/prototipos/hermes-controller/`
   en `~/Developer/hermes-controller` y copiar `dist/*` a `public/prototipos/hermes-controller/`.
+- **E/005 Aqua**: probar en un iPhone y en Safari que el vídeo de la Terminal arranca y que la esfera sale al final
+  (solo se ha visto en Chrome, en escritorio y móvil simulado). Fondo e iconos son de Apple: Manuel decidió el
+  2026-12-22 dejarlos con la nota de homenaje.
+- **Actualizar Aqua** es manual: copiar el HTML a `public/prototipos/aqua/index.html` y cambiar el `src` en base64
+  del `<video>` por `terminal.mp4`. `tests/aqua.test.js` falla si se olvida.
 - **`FROM_EMAIL` en local** sigue siendo `onboarding@resend.dev` (solo entrega al dueño de la cuenta de
   Resend). Manuel lo quiere cambiar él tras sus pruebas; en Vercel no se ha comprobado el valor, solo
   que los correos le llegan en la preview.
