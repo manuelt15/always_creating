@@ -131,13 +131,16 @@ Contraste sobre el campo del hero:
 - Experimentos: una columna en móvil, dos desde 640 px, tres desde 1024 px.
 - La puerta: formulario y "Cómo funciona" comparten un solo marco; se apilan por debajo de 1024 px.
 - Página de experimento (`/lab/<slug>`): título, resumen y la ficha como chips (`.chip`: tipo, estado con su punto, fecha y un chip por medio, este en `ash`). Debajo, una sola sección: un marco `surface` con barra superior (índice y tipo a la izquierda, botón "Comentar" a la derecha), el contenido (experimento, galería del diseño o texto de la idea) y, si los hay, "Qué quería probar" y "Qué he aprendido" en dos columnas dentro del mismo marco. En un diseño, las imágenes van una debajo de otra sobre `ink` con borde de 1 px, a un máximo de 80vh de alto y con el pie en etiqueta mono.
+- La misma ficha y el mismo marco (`ExperimentDetail`) se abren en un panel lateral al pulsar una card de la portada: desde 768 px sale de la derecha, a alto completo y con `min(1080px, 100vw - 96px)` de ancho; por debajo sale de abajo, a ancho completo, con `100dvh - 3rem` de alto y una barrita para arrastrar.
 - Ancho mínimo verificado: 360 px. Sin scroll horizontal.
 
 ## Componentes
 
 - `Navbar`: server component, sin toggle de tema. En la home se superpone al hero, absoluta y transparente; en el resto de rutas queda en el flujo sobre `ink`. Solo lleva el enlace a Experimentos, el indicador "Laboratorio" y el botón "Dejar una idea". El portafolio se enlaza desde la card del hero y el pie. El menú móvil es una fila de anclas con scroll horizontal, sin línea de separación.
 - `SectionMeta`: número, título y nota al margen. La numeración es la columna vertebral de la página.
-- `ExperimentCard`: portada (solo en diseños), número, tipo, título, resumen, estado, fecha y medio. Toda la card es un enlace a `/lab/<slug>`. El estado "En marcha" lleva el punto `accent` que late; el resto, un cuadrado `ash`.
+- `ExperimentCard`: portada (solo en diseños), número, tipo, título, resumen, estado, fecha y medio. Toda la card es un enlace a `/lab/<slug>` (sin mover el scroll: desde la portada se abre en el panel). El estado "En marcha" lleva el punto `accent` que late; el resto, un cuadrado `ash`.
+- `ExperimentDetail`: ficha y marco de un experimento, compartidos por la página completa (`h1`) y el panel (título y resumen del `Drawer`).
+- `ExperimentPanel`: `Drawer` de ui-sdk sobre las rutas interceptadas (`app/@panel`). Fondo `ink` al 82 %, superficie `surface`, borde `line-strong` de 1 px, cabecera fija con `E/<número>` y Cerrar (44x44). Se cierra con la X, Escape, clic fuera, arrastre o atrás. El contenido hace scroll dentro y no arrastra el panel. Solo se pinta en `/lab/<slug>`.
 - `CommentDialog`: botón "Comentar" y overlay con `Dialog` de ui-sdk (Escape, clic fuera, foco atrapado y devuelto al botón). Fondo `ink` al 82 %, panel `surface` de hasta 600 px con banda de puntos arriba, entrada con fundido y desde `scale(0.97)`, centrado, sin animación con `prefers-reduced-motion`. Dentro va `ContactForm` con el experimento fijado y el selector "Sobre" oculto. Cada apertura monta un formulario limpio; tras enviar, el foco pasa al aviso y "Volver al experimento" cierra.
 - `ContactForm` (la puerta): `SegmentedControl` de ui-sdk para idea o comentario (indicador `fill` con texto `on-fill`), `Select` de ui-sdk para el experimento (sin `<select>` nativo: disparador `.select-trigger` como un campo más, lista `.select-content` sobre `surface-raised`, opción resaltada en `ink` y la elegida en `accent` con su check) y los campos dentro de `Field`. Los campos con error llevan el borde `accent`. El mensaje tiene contador hasta 2000 caracteres. El botón dice "Enviar". Tras enviar, aviso con "Escribir otro" (o la acción que pase el overlay). Mismo doble opt-in que antes.
 - `Footer`: wordmark a sangre y franja final con © y lema.
@@ -161,6 +164,7 @@ Criterios de Emil Kowalski: solo se anima lo que tiene un motivo, casi todo por 
 - **Hero**: entrada escalonada (`.enter` con `--i`, 50 ms entre piezas, 450 ms, opacidad y 8 px). Solo al cargar la portada.
 - **Cards de 001**: `RevealList` las revela una vez al entrar en pantalla, 60 ms entre cada una. Solo oculta las que están por debajo del borde al montarse: lo visible no parpadea y sin JavaScript todo se ve.
 - **Tema**: fundido de 200 ms con View Transitions (`ThemeSwitcher`); sin soporte, cambio directo.
+- **Panel de experimento**: entra y sale desde su borde con el muelle del `Drawer` de ui-sdk, sigue al dedo y, con `prefers-reduced-motion`, funde. Con el atrás del navegador desaparece sin animación.
 - **Estados**: el aviso de enviado (`.notice-enter`) y los errores de campo entran con `@starting-style`.
 - Los selectores segmentados deslizan su indicador en 180 ms; el desplegable de "Sobre" sale de su botón en 140 ms.
 

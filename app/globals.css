@@ -512,6 +512,40 @@
     }
   }
 
+  /* Panel de experimento. La posición, el translate, la opacidad del fondo y el movimiento
+     (también con prefers-reduced-motion) los lleva el Drawer de ui-sdk. */
+  .panel-backdrop {
+    background: color-mix(in srgb, var(--ink) 82%, transparent);
+  }
+
+  .panel-experimento {
+    display: flex;
+    flex-direction: column;
+    border: 0 solid var(--line-strong);
+    background: var(--surface);
+    color: var(--paper);
+  }
+
+  .panel-experimento[data-side='right'] {
+    width: min(1080px, calc(100vw - 96px));
+    height: 100%;
+    border-left-width: 1px;
+  }
+
+  .panel-experimento[data-side='bottom'] {
+    width: 100%;
+    height: calc(100dvh - 3rem);
+    border-top-width: 1px;
+  }
+
+  .panel-barrita {
+    flex-shrink: 0;
+    width: 40px;
+    height: 3px;
+    margin: 8px auto 0;
+    background: var(--line-strong);
+  }
+
   /* La puerta: idea o comentario */
   .door-kind {
     @apply relative isolate grid h-[50px] w-full grid-cols-2 border border-line bg-ink;

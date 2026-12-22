@@ -7,7 +7,7 @@ Laboratorio personal de Manuel Torres: una forma de entrenar la creatividad. Ide
 Rutas:
 
 - `/`: hero con el campo dither y el selector de tema, experimentos (001) e ideas y comentarios (002).
-- `/lab/<slug>`: cada experimento, con su ficha y el botón "Comentar", que abre el formulario en un overlay.
+- `/lab/<slug>`: cada experimento, con su ficha y el botón "Comentar", que abre el formulario en un overlay. Al pulsar su card en la portada, la misma URL se abre en un panel lateral sin salir de ella (rutas interceptadas en `app/@panel`); al entrar directo o recargar, sale la página completa.
 - Cualquier otra ruta: 404 propia con cabecera y pie.
 
 ## Stack

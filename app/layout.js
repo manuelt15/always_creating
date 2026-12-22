@@ -71,7 +71,7 @@ export const viewport = {
   colorScheme: 'dark',
 }
 
-export default function RootLayout({ children }) {
+export default function RootLayout({ children, panel }) {
   return (
     <html
       lang="es"
@@ -88,6 +88,7 @@ export default function RootLayout({ children }) {
           Saltar al contenido
         </a>
         {children}
+        {panel}
       </body>
     </html>
   )

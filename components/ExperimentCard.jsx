@@ -8,6 +8,7 @@ export default function ExperimentCard({ experiment }) {
   return (
     <Link
       href={`/lab/${slug}`}
+      scroll={false}
       className="group flex h-full flex-col border border-line bg-surface card-press hover:border-line-strong"
     >
       {cover ? (
