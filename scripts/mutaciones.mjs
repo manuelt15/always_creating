@@ -905,6 +905,20 @@ const MUTANTES = [
     old: 'reclamo >= ahora.getTime() - ESPERA_RECLAMO_MS',
     new: 'reclamo > ahora.getTime() - ESPERA_RECLAMO_MS',
   },
+  {
+    id: 'codigo-en-la-url',
+    file: 'app/api/contact/confirm/route.js',
+    desc: 'la pantalla pendiente vuelve a llevar el código en la dirección',
+    old: "const respuesta = pagina(request, 'pendiente')",
+    new: 'const respuesta = pagina(request, `pendiente&token=${token}`)',
+  },
+  {
+    id: 'intento-sin-comprobar',
+    file: 'app/api/contact/confirm/route.js',
+    desc: 'el POST confirma con la cookie aunque el formulario no traiga su identificador',
+    old: "if (confirmacion && new URLSearchParams(bruto).get('intento') === confirmacion.intento) {",
+    new: 'if (confirmacion) {',
+  },
 ]
 
 // Marcas de que la suite no llegó a ejecutar aserciones: un mutante con esto no está

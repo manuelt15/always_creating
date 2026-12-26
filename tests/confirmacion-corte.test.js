@@ -10,9 +10,12 @@ const { GET, POST } = await import('../app/api/contact/confirm/route.js')
 const { reiniciarLimites } = await import('../lib/rate-limit.js')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 const { createHash } = await import('node:crypto')
+const { envioConfirmacion } = await import('./soporte/confirmacion.mjs')
 const { cargar, require } = await import('./soporte/jsx.mjs')
-const tokens = await import('../lib/token-confirmacion.js')
 const { renderToStaticMarkup } = require('react-dom/server')
+const navegacion = await import('../lib/confirmacion-navegador.js')
+const { INTENTO, cookieDe } = await import('./soporte/confirmacion.mjs')
+const { NextRequest } = await import('next/server.js')
 
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const HASH = createHash('sha256').update(TOKEN).digest('hex')
@@ -48,12 +51,7 @@ function mensajeNuevo() {
   return estado.doc
 }
 
-const envio = () =>
-  new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ token: TOKEN }).toString(),
-  })
+const envio = () => envioConfirmacion(TOKEN)
 
 const previa = () => new Request(`https://always.test/api/contact/confirm?token=${TOKEN}`)
 
@@ -329,7 +327,10 @@ async function pantalla(searchParams) {
   const Pagina = await cargar('app/confirmacion/page.js', {
     '@/components/Navbar': () => null,
     '@/components/Footer': () => null,
-    '@/lib/token-confirmacion': tokens,
+    '@/lib/confirmacion-navegador': navegacion,
+    'next/headers': {
+      cookies: async () => new NextRequest('https://always.test/confirmacion', { headers: { cookie: cookieDe(TOKEN) } }).cookies,
+    },
   })
   return renderToStaticMarkup(await Pagina({ searchParams: Promise.resolve(searchParams) }))
 }
@@ -349,7 +350,7 @@ const APROBADOS = {
 
 for (const [nombre, textos] of Object.entries(APROBADOS)) {
   test(`la pantalla «${nombre}» enseña el texto aprobado, sin botón y sin dar el mensaje por recibido`, async () => {
-    const html = await pantalla({ estado: nombre, token: TOKEN })
+    const html = await pantalla({ estado: nombre })
     for (const texto of textos) assert.ok(html.includes(`>${texto}<`), texto)
     assert.doesNotMatch(html, /<form|<button|Confirmar mi correo/)
     assert.doesNotMatch(html, /ha llegado|en camino|Ya confirmado/i)
@@ -357,6 +358,7 @@ for (const [nombre, textos] of Object.entries(APROBADOS)) {
 }
 
 test('la pantalla «pendiente» sí ofrece el botón', async () => {
-  const html = await pantalla({ estado: 'pendiente', token: TOKEN })
+  const html = await pantalla({ estado: 'pendiente' })
   assert.match(html, /<button[^>]*type="submit"[^>]*>Confirmar mi correo</)
+  assert.ok(html.includes(`value="${INTENTO}"`))
 })

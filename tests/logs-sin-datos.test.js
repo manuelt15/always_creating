@@ -8,6 +8,7 @@ const { sendEmail } = await import('../lib/resend.js')
 const { POST: enviarContacto } = await import('../app/api/contact/route.js')
 const { GET: previsualizar, POST: confirmar } = await import('../app/api/contact/confirm/route.js')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
+const { envioConfirmacion } = await import('./soporte/confirmacion.mjs')
 const { comprobarLimite, reiniciarLimites } = await import('../lib/rate-limit.js')
 
 const MARCADOR = 'MARCADOR_FICTICIO@example.invalid'
@@ -132,13 +133,7 @@ test('un fallo al leer la confirmación no deja el correo en el log', async () =
   const lineas = espiarErrores()
   let respuesta
   try {
-    respuesta = await confirmar(
-      new Request('https://always.test/api/contact/confirm', {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: TOKEN }).toString(),
-      }),
-    )
+    respuesta = await confirmar(envioConfirmacion(TOKEN))
   } finally {
     mock.restoreAll()
   }

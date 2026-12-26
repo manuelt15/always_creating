@@ -9,6 +9,7 @@ const { reiniciarLimites } = await import('../lib/rate-limit.js')
 const { NOTIFY_EMAIL } = await import('./dobles/resend.mjs')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 const { createHash } = await import('node:crypto')
+const { envioConfirmacion } = await import('./soporte/confirmacion.mjs')
 
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const HASH = createHash('sha256').update(TOKEN).digest('hex')
@@ -44,12 +45,7 @@ function mensajeNuevo() {
   return estado.doc
 }
 
-const envio = () =>
-  new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ token: TOKEN }).toString(),
-  })
+const envio = () => envioConfirmacion(TOKEN)
 const estadoDe = (respuesta) => new URL(respuesta.headers.get('location')).searchParams.get('estado')
 const pasaElPlazo = () => mock.timers.tick(30 * MIN_MS)
 const doceMeses = (creado) => {

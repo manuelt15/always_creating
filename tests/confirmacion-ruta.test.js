@@ -11,6 +11,7 @@ const { NOTIFY_EMAIL } = await import('./dobles/resend.mjs')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 
 const { createHash } = await import('node:crypto')
+const { envioConfirmacion, INTENTO } = await import('./soporte/confirmacion.mjs')
 
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const HASH = createHash('sha256').update(TOKEN).digest('hex')
@@ -44,12 +45,7 @@ function preparar({ resultado = true, createdAt = new Date() } = {}) {
 const peticion = (token = TOKEN) =>
   new Request(`https://always.test/api/contact/confirm?token=${token}`)
 
-const envio = (token = TOKEN) =>
-  new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ token }).toString(),
-  })
+const envio = (token = TOKEN) => envioConfirmacion(token)
 
 // --- GET: solo lee y ofrece el botón ------------------------------------------------
 
@@ -57,8 +53,8 @@ test('el GET con un token válido no escribe nada y ofrece el botón', async () 
   const doc = preparar()
   const respuesta = await GET(peticion())
   assert.equal(respuesta.status, 303)
-  assert.match(respuesta.headers.get('location'), /estado=pendiente/)
-  assert.match(respuesta.headers.get('location'), new RegExp(`token=${TOKEN}`))
+  assert.equal(respuesta.headers.get('location'), 'https://always.test/confirmacion?estado=pendiente')
+  assert.match(respuesta.headers.get('set-cookie'), new RegExp(`^ac_confirmacion=${TOKEN}\\.`))
   assert.equal(estado.actualizaciones.length, 0)
   assert.equal(estado.actualizacionesAtomica.length, 0)
   assert.equal(estado.entregas.length, 0)
@@ -178,11 +174,7 @@ test('un POST con token inválido no llega a la base de datos', async () => {
 test('un POST sin formulario responde enlace no válido', async () => {
   preparar()
   const respuesta = await POST(
-    new Request('https://always.test/api/contact/confirm', {
-      method: 'POST',
-      headers: { 'content-type': 'text/plain' },
-      body: 'token=' + TOKEN,
-    }),
+    envioConfirmacion(TOKEN, { headers: { 'content-type': 'text/plain' }, body: `intento=${INTENTO}` }),
   )
   assert.match(respuesta.headers.get('location'), /estado=invalido/)
   assert.equal(estado.consultas.length, 0)
@@ -279,10 +271,8 @@ test('el POST que se pasa del tope por IP no lee el cuerpo', async () => {
 
 test('un cuerpo por encima del tope devuelve la página de error, no un 500', async () => {
   preparar()
-  const grande = new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ token: TOKEN, relleno: 'x'.repeat(5000) }).toString(),
+  const grande = envioConfirmacion(TOKEN, {
+    body: new URLSearchParams({ intento: INTENTO, relleno: 'x'.repeat(5000) }).toString(),
   })
   const respuesta = await POST(grande)
   assert.equal(respuesta.status, 303)
@@ -398,12 +388,7 @@ test('diez POST de la misma IP no consumen el tope del GET', async () => {
 
 // --- Content-Type exacto ------------------------------------------------------------
 
-const conTipo = (tipo) =>
-  new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': tipo },
-    body: new URLSearchParams({ token: TOKEN }).toString(),
-  })
+const conTipo = (tipo) => envioConfirmacion(TOKEN, { headers: { 'content-type': tipo } })
 
 test('el Content-Type admite parámetros y mayúsculas, pero el tipo de medio ha de ser el exacto', async () => {
   for (const tipo of [
@@ -435,15 +420,10 @@ test('el Content-Type admite parámetros y mayúsculas, pero el tipo de medio ha
 // --- Valor exacto del tope de bytes del cuerpo --------------------------------------
 
 function cuerpoDe(bytes) {
-  const base = `token=${TOKEN}&r=`
+  const base = `intento=${INTENTO}&r=`
   return base + 'x'.repeat(bytes - base.length)
 }
-const conCuerpo = (texto) =>
-  new Request('https://always.test/api/contact/confirm', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: texto,
-  })
+const conCuerpo = (texto) => envioConfirmacion(TOKEN, { body: texto })
 
 test('el tope del cuerpo es de 1.000 bytes exactos: 1.000 pasa y 1.001 no', async () => {
   preparar()

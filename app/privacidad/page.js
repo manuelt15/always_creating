@@ -57,7 +57,8 @@ const SECCIONES = [
   {
     titulo: 'Cookies',
     parrafos: [
-      'No hay cookies de analítica ni de publicidad. Lo único que se guarda en tu navegador es la preferencia de tema, en el almacenamiento local.',
+      'No hay cookies de analítica ni de publicidad. En tu navegador se guarda la preferencia de tema, en el almacenamiento local.',
+      'Al abrir el enlace de un mensaje, guardamos una cookie temporal durante un máximo de diez minutos para poder confirmarlo.',
     ],
   },
 ]

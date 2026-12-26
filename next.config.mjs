@@ -34,6 +34,13 @@ const marco = (xFrameOptions, frameAncestors) => {
   return cabeceras
 }
 
+// La confirmación por enlace no se guarda en caché ni manda referencia. Va al final de las
+// reglas para ganar a la política general.
+const cabecerasConfirmacion = [
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'Cache-Control', value: 'no-store' },
+]
+
 // Next compara las rutas sin distinguir mayúsculas (`caseSensitive: false` en el manifiesto),
 // y el filtro de arriba lo heredaba: /PROTOTIPOS/ recibía SAMEORIGIN. Con
 // caseSensitiveRoutes las reglas de headers casan solo con la ruta literal. En esta app el
@@ -46,6 +53,8 @@ const nextConfig = {
       { source: '/(.*)', headers: cabecerasSeguridad },
       { source: '/((?!prototipos(?:/|$)).*)', headers: marco('DENY', "'none'") },
       { source: '/prototipos/:path*', headers: marco('SAMEORIGIN', "'self'") },
+      { source: '/api/contact/confirm', headers: cabecerasConfirmacion },
+      { source: '/confirmacion', headers: cabecerasConfirmacion },
     ]
   },
 }

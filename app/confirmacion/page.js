@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
-import { TOKEN_REGEX } from '@/lib/token-confirmacion'
+import { leerConfirmacion } from '@/lib/confirmacion-navegador'
 
 export const metadata = {
   title: 'Confirmación',
@@ -34,6 +35,8 @@ const ESTADOS = {
     etiqueta: 'Enlace no válido',
     titulo: 'A este enlace le falta algo.',
     texto: 'Copia el enlace completo del correo, o vuelve a escribir desde el formulario.',
+    // Cookie que falta, caducada o sustituida por la de otro enlace.
+    aviso: 'Vuelve a abrir el enlace del correo en este navegador para confirmar.',
   },
   error: {
     etiqueta: 'Algo ha fallado',
@@ -48,12 +51,11 @@ const ESTADOS = {
 }
 
 export default async function ConfirmacionPage({ searchParams }) {
-  const { estado, token } = await searchParams
-  // El formulario solo se pinta con un token que tenga forma de token.
-  const confirmable =
-    estado === 'pendiente' && typeof token === 'string' && TOKEN_REGEX.test(token)
-  const clave = estado === 'pendiente' && !confirmable ? 'invalido' : estado
-  const { etiqueta, titulo, texto } = ESTADOS[clave] || ESTADOS.invalido
+  const { estado } = await searchParams
+  // El formulario solo se pinta con la cookie del enlace; el código no pasa por la página.
+  const confirmacion = estado === 'pendiente' ? leerConfirmacion(await cookies()) : null
+  const clave = estado === 'pendiente' && !confirmacion ? 'invalido' : estado
+  const { etiqueta, titulo, texto, aviso } = ESTADOS[clave] || ESTADOS.invalido
 
   return (
     <>
@@ -64,9 +66,10 @@ export default async function ConfirmacionPage({ searchParams }) {
           <p className="label text-accent">{etiqueta}</p>
           <h1 className="mt-4 max-w-[18ch] text-title text-paper">{titulo}</h1>
           <p className="body-copy mt-6 max-w-[46ch]">{texto}</p>
-          {confirmable ? (
+          {aviso ? <p className="body-copy mt-4 max-w-[46ch]">{aviso}</p> : null}
+          {confirmacion ? (
             <form action="/api/contact/confirm" method="post" className="mt-10">
-              <input type="hidden" name="token" value={token} />
+              <input type="hidden" name="intento" value={confirmacion.intento} />
               <button type="submit" className="btn-primary">
                 Confirmar mi correo
               </button>

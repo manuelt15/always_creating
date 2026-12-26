@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { randomUUID } from 'node:crypto'
 import { connectDB } from '@/lib/mongodb'
 import ContactMessage from '@/lib/models/ContactMessage'
 import { sendEmail, NOTIFY_EMAIL } from '@/lib/resend'
@@ -14,6 +15,12 @@ import {
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { claveCliente, comprobarLimite, VENTANA_DESTINO_MS } from '@/lib/rate-limit'
 import { siteUrlDe } from '@/lib/site-url'
+import {
+  COOKIE_CONFIRMACION,
+  VIDA_COOKIE_S,
+  opcionesCookie,
+  leerConfirmacion,
+} from '@/lib/confirmacion-navegador'
 import { leerCuerpoLimitado, CuerpoDemasiadoGrande } from '../cuerpo'
 import { entregarConfirmacion } from './entrega'
 
@@ -25,12 +32,16 @@ const LIMITE_CONFIRMACION_IP = 10
 // escáner o un vistazo al enlace no gasta el clic de confirmación del POST.
 const LIMITE_CONFIRMACION_GET_IP = 10
 const LIMITE_CONFIRMACION_TOKEN = 5
-// El formulario manda solo `token=<uuid>`: unos 42 bytes. El tope deja margen y no más.
+// El formulario manda solo `intento=<uuid>`: unos 44 bytes. El tope deja margen y no más.
 const LIMITE_BYTES = 1_000
 
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
+// Ninguna de estas redirecciones se guarda ni manda la dirección de origen como referencia.
 function pagina(request, estado) {
-  return NextResponse.redirect(new URL(`/confirmacion?estado=${estado}`, request.url), 303)
+  const respuesta = NextResponse.redirect(new URL(`/confirmacion?estado=${estado}`, request.url), 303)
+  respuesta.headers.set('Referrer-Policy', 'no-referrer')
+  respuesta.headers.set('Cache-Control', 'no-store')
+  return respuesta
 }
 
 // Cuando no hay nada que reclamar, o se ha perdido el reclamo, el resultado sale del estado
@@ -78,10 +89,17 @@ export async function GET(request) {
       return pagina(request, 'invalido')
     }
 
-    return NextResponse.redirect(
-      new URL(`/confirmacion?estado=pendiente&token=${token}`, request.url),
-      303,
-    )
+    // La cookie no sobrevive al enlace: dura 10 minutos o lo que le quede.
+    const restante = Math.floor((new Date(doc.createdAt).getTime() + VIDA_TOKEN_MS - Date.now()) / 1000)
+    const maxAge = Math.min(VIDA_COOKIE_S, restante)
+    if (maxAge < 1) return pagina(request, 'invalido')
+
+    const respuesta = pagina(request, 'pendiente')
+    respuesta.cookies.set(COOKIE_CONFIRMACION, `${token}.${randomUUID()}`, {
+      ...opcionesCookie(request),
+      maxAge,
+    })
+    return respuesta
   } catch {
     console.error('Confirm link error')
     return pagina(request, 'error')
@@ -107,14 +125,17 @@ export async function POST(request) {
       return pagina(request, 'invalido')
     }
     const bruto = await leerCuerpoLimitado(request, LIMITE_BYTES)
-    token = new URLSearchParams(bruto).get('token')
+    // El código sale solo de la cookie, y solo si el formulario trae su identificador.
+    const confirmacion = leerConfirmacion(request.cookies)
+    if (confirmacion && new URLSearchParams(bruto).get('intento') === confirmacion.intento) {
+      token = confirmacion.token
+    }
   } catch (err) {
     if (err instanceof CuerpoDemasiadoGrande) return pagina(request, 'error')
     return pagina(request, 'invalido')
   }
 
-  // El token es un randomUUID: lo que no tenga esa forma no llega a la base de datos.
-  if (!token || !TOKEN_REGEX.test(token)) {
+  if (!token) {
     return pagina(request, 'invalido')
   }
 
@@ -206,7 +227,9 @@ export async function POST(request) {
     const cierre = await ContactMessage.updateOne(suReclamo, { entregadoEn: new Date() })
     if (cierre?.matchedCount === 0) return pagina(request, await estadoDelEnlace(token))
 
-    return pagina(request, 'ok')
+    const hecho = pagina(request, 'ok')
+    hecho.cookies.set(COOKIE_CONFIRMACION, '', { ...opcionesCookie(request), maxAge: 0 })
+    return hecho
   } catch (err) {
     // Solo el nombre: el mensaje crudo de Mongo puede llevar el correo o el texto.
     console.error('Confirm error:', err.name)
