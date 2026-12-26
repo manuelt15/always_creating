@@ -877,6 +877,13 @@ const MUTANTES = [
     old: "  } catch {\n    // Aviso fijo: el error puede arrastrar la clave, que lleva IP o correo.\n    console.error('Rate limit error');",
     new: "  } catch (err) {\n    console.error('Rate limit error', err.message);",
   },
+  {
+    id: 'correo-no-textual',
+    file: 'app/api/contact/route.js',
+    desc: 'un correo que no es texto revienta con 500 en vez de dar 400',
+    old: "email: typeof email === 'string' ? limpiarTexto(email).trim() : email,",
+    new: "email: limpiarTexto(email).trim(),",
+  },
 ]
 
 // Marcas de que la suite no llegó a ejecutar aserciones: un mutante con esto no está

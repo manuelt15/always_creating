@@ -1,4 +1,4 @@
-import { test, beforeEach } from 'node:test'
+import { test, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { POST } from '../app/api/contact/route.js'
@@ -143,4 +143,53 @@ test('en producción, sin NEXT_PUBLIC_SITE_URL responde 500 y no guarda la fila'
     if (previoSitio === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
     else process.env.NEXT_PUBLIC_SITE_URL = previoSitio
   }
+})
+
+const CORREOS_NO_TEXTUALES = [
+  ['ausente', undefined],
+  ['null', null],
+  ['123', 123],
+  ['false', false],
+  ['[]', []],
+  ['{}', {}],
+]
+
+for (const [caso, email] of CORREOS_NO_TEXTUALES) {
+  test(`un correo ${caso} responde 400 sin gastar cupos, guardar ni enviar`, async () => {
+    const errores = []
+    mock.method(console, 'error', (...args) => errores.push(args))
+    let respuesta
+    try {
+      respuesta = await POST(peticion({ name: 'Ana', message: 'Hola', email }))
+    } finally {
+      mock.restoreAll()
+    }
+    assert.equal(respuesta.status, 400)
+    assert.deepEqual(await respuesta.json(), { error: 'Email is required' })
+    assert.equal(estado.creados.length, 0)
+    assert.equal(estado.envios.length, 0)
+    // Solo el cubo de la IP: ni el global ni el del destinatario se tocan.
+    const cubos = [...estado.colecciones.get('ratelimits').keys()]
+    assert.deepEqual(cubos, [createHash('sha256').update('contacto:1.1.1.1').digest('hex')])
+    assert.deepEqual(errores, [])
+  })
+}
+
+test('un correo vacío o mal escrito conserva su 400, y uno con espacios e invisibles se normaliza', async () => {
+  const casos = [
+    ['', 'Email is required'],
+    ['   ', 'Email is required'],
+    ['no-es-un-correo', 'Invalid email'],
+  ]
+  for (const [i, [email, error]] of casos.entries()) {
+    const respuesta = await POST(peticion(valido({ email }), { ip: `12.0.0.${i}` }))
+    assert.equal(respuesta.status, 400, JSON.stringify(email))
+    assert.deepEqual(await respuesta.json(), { error })
+  }
+  const respuesta = await POST(peticion(valido({ email: '  ana\u200B@example.com  ' }), { ip: '12.0.0.9' }))
+  assert.equal(respuesta.status, 201)
+  assert.equal(estado.creados.length, 1)
+  assert.equal(estado.creados[0].datos.email, 'ana@example.com')
+  assert.equal(estado.envios.length, 1)
+  assert.equal(estado.envios[0].to, 'ana@example.com')
 })

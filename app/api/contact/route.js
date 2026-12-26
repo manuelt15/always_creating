@@ -49,7 +49,7 @@ export async function POST(request) {
     // es exactamente lo que se guarda y la dirección a la que se envía.
     const limpio = {
       name: limpiarTexto(name),
-      email: limpiarTexto(email).trim(),
+      email: typeof email === 'string' ? limpiarTexto(email).trim() : email,
       message: limpiarTexto(message),
       kind,
       about,
