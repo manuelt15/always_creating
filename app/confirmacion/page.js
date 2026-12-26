@@ -20,10 +20,15 @@ const ESTADOS = {
     titulo: 'Tu mensaje está en camino.',
     texto: 'Gracias por pasar. Te he mandado una copia a tu correo. Lo leo todo, y si hay algo que contestar, te escribo.',
   },
+  'en-curso': {
+    etiqueta: 'Confirmación en curso',
+    titulo: 'La entrega sigue pendiente.',
+    texto: 'Si no te llega la copia, espera cinco minutos y vuelve a abrir el enlace del correo.',
+  },
   usado: {
-    etiqueta: 'Ya confirmado',
-    titulo: 'Este enlace ya se usó.',
-    texto: 'El mensaje se confirmó antes, así que ya me ha llegado. No hace falta hacer nada más.',
+    etiqueta: 'Enlace no disponible',
+    titulo: 'Este enlace ya no permite confirmar.',
+    texto: 'Si no recibiste una copia de tu mensaje, puedes volver a escribir desde el formulario.',
   },
   invalido: {
     etiqueta: 'Enlace no válido',

@@ -161,7 +161,8 @@ test('si otra petición consume el token a la vez, no entrega ni reabre nada', a
   // findOne lo encuentra sin confirmar, pero el update atómico ya no: la carrera real.
   estado.confirmado = null
   const respuesta = await POST(envio())
-  assert.match(respuesta.headers.get('location'), /estado=usado/)
+  // La fila sigue libre al releerla: se invita a reabrir el enlace.
+  assert.match(respuesta.headers.get('location'), /estado=error/)
   assert.equal(estado.entregas.length, 0)
   assert.equal(estado.actualizaciones.length, 0)
 })

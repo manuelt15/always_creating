@@ -9,6 +9,7 @@ import {
   hashToken,
   filtroToken,
   filtroConfirmable,
+  ESPERA_RECLAMO_MS,
 } from '@/lib/token-confirmacion'
 import { vencimientoMensaje } from '@/lib/conservacion-mensajes'
 import { claveCliente, comprobarLimite, VENTANA_DESTINO_MS } from '@/lib/rate-limit'
@@ -30,6 +31,21 @@ const LIMITE_BYTES = 1_000
 // El resultado se enseña en una página del sitio (app/confirmacion/page.js), con su estilo y tema.
 function pagina(request, estado) {
   return NextResponse.redirect(new URL(`/confirmacion?estado=${estado}`, request.url), 303)
+}
+
+// Cuando no hay nada que reclamar, o se ha perdido el reclamo, el resultado sale del estado
+// actual del mensaje y no de lo que se leyó antes.
+async function estadoDelEnlace(token) {
+  const doc = await ContactMessage.findOne(filtroToken(token))
+  if (!doc || doc.entregadoEn) return 'usado'
+  // Confirmado sin reclamo: anterior a las marcas de entrega, se da por entregado.
+  if (doc.confirmado === true && !doc.entregaReclamadaEn) return 'usado'
+  const ahora = new Date()
+  if (!tokenVigente(doc.createdAt, ahora)) return 'invalido'
+  const reclamo = new Date(doc.entregaReclamadaEn ?? NaN).getTime()
+  if (doc.confirmado === true && reclamo >= ahora.getTime() - ESPERA_RECLAMO_MS) return 'en-curso'
+  // Vigente y libre otra vez: se invita a reabrir el enlace, sin reclamar en esta petición.
+  return 'error'
 }
 
 // El GET solo comprueba el enlace y ofrece el botón: no escribe nada. Así un escáner de
@@ -54,7 +70,7 @@ export async function GET(request) {
     const doc = await ContactMessage.findOne({ ...filtroToken(token), ...filtroConfirmable(new Date()) })
 
     if (!doc) {
-      return pagina(request, 'usado')
+      return pagina(request, await estadoDelEnlace(token))
     }
 
     // El enlace vale 7 días desde que llegó el mensaje. Pasado ese plazo no se confirma.
@@ -117,7 +133,7 @@ export async function POST(request) {
     const doc = await ContactMessage.findOne({ ...filtroToken(token), ...filtroConfirmable(new Date()) })
 
     if (!doc) {
-      return pagina(request, 'usado')
+      return pagina(request, await estadoDelEnlace(token))
     }
 
     // El enlace vale 7 días desde que llegó el mensaje. Pasado ese plazo no se confirma.
@@ -151,7 +167,7 @@ export async function POST(request) {
     )
 
     if (!confirmado) {
-      return pagina(request, 'usado')
+      return pagina(request, await estadoDelEnlace(token))
     }
 
     // Solo el dueño del reclamo vigente escribe: todo lo que viene después se filtra por el valor
@@ -181,12 +197,14 @@ export async function POST(request) {
         },
       )
       // Sin coincidencia: otro intento tiene ya el reclamo y es quien decide el resultado.
-      return pagina(request, revertido?.matchedCount === 0 ? 'usado' : 'error')
+      if (revertido?.matchedCount === 0) return pagina(request, await estadoDelEnlace(token))
+      return pagina(request, 'error')
     }
 
     // Solo ahora la entrega cuenta como hecha: si la función se corta antes de llegar aquí, el
     // mensaje queda confirmado sin entregar y el enlace puede reclamarlo pasado el plazo.
-    await ContactMessage.updateOne(suReclamo, { entregadoEn: new Date() })
+    const cierre = await ContactMessage.updateOne(suReclamo, { entregadoEn: new Date() })
+    if (cierre?.matchedCount === 0) return pagina(request, await estadoDelEnlace(token))
 
     return pagina(request, 'ok')
   } catch (err) {

@@ -10,6 +10,9 @@ const { GET, POST } = await import('../app/api/contact/confirm/route.js')
 const { reiniciarLimites } = await import('../lib/rate-limit.js')
 const { reiniciar, estado } = await import('./dobles/estado.mjs')
 const { createHash } = await import('node:crypto')
+const { cargar, require } = await import('./soporte/jsx.mjs')
+const tokens = await import('../lib/token-confirmacion.js')
+const { renderToStaticMarkup } = require('react-dom/server')
 
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const HASH = createHash('sha256').update(TOKEN).digest('hex')
@@ -118,7 +121,7 @@ test('antes del plazo el reclamo sigue vivo: el segundo clic no entrega otra vez
   mock.timers.tick(MIN_MS)
   estado.entregaComportamiento = null
   const segunda = await POST(envio())
-  assert.equal(estadoDe(segunda), 'usado')
+  assert.equal(estadoDe(segunda), 'en-curso')
   assert.equal(estado.entregas.length, 1)
 })
 
@@ -132,7 +135,7 @@ test('el plazo para reintentar es de 5 minutos: antes sigue vivo el reclamo, des
 
   estado.entregaComportamiento = null
   mock.timers.tick(4 * MIN_MS)
-  assert.equal(estadoDe(await POST(envio())), 'usado', 'a los 4 minutos el reclamo sigue vivo')
+  assert.equal(estadoDe(await POST(envio())), 'en-curso', 'a los 4 minutos el reclamo sigue vivo')
   assert.equal(estado.entregas.length, 1)
 
   mock.timers.tick(2 * MIN_MS)
@@ -192,7 +195,7 @@ test('el reintento sigue sujeto a los 7 días del enlace', async () => {
 test('dos confirmaciones a la vez entregan una sola vez', async () => {
   mensajeNuevo()
   const [a, b] = await Promise.all([POST(envio()), POST(envio())])
-  assert.deepEqual([estadoDe(a), estadoDe(b)].sort(), ['ok', 'usado'])
+  assert.deepEqual([estadoDe(a), estadoDe(b)].sort(), ['en-curso', 'ok'])
   assert.equal(estado.entregas.length, 1)
 })
 
@@ -205,7 +208,7 @@ test('dos reintentos a la vez, pasado el plazo, entregan una sola vez', async ()
   estado.entregaComportamiento = null
   pasaElPlazo()
   const [a, b] = await Promise.all([POST(envio()), POST(envio())])
-  assert.deepEqual([estadoDe(a), estadoDe(b)].sort(), ['ok', 'usado'])
+  assert.deepEqual([estadoDe(a), estadoDe(b)].sort(), ['en-curso', 'ok'])
   assert.equal(estado.entregas.length, 2, 'el intento cortado y un único reintento')
 })
 
@@ -225,4 +228,135 @@ test('un mensaje confirmado antes del cambio (sin campos de entrega) no se reenv
   }
   assert.equal(estado.entregas.length, 0)
   assert.equal(estado.actualizacionesAtomica.length, 0)
+})
+
+// --- (d) lo que se le dice a quien abre el enlace -----------------------------------
+
+// Deja una entrega colgada con su reclamo hecho y devuelve cómo terminarla.
+async function entregaBloqueada(n = 1) {
+  let terminar
+  estado.entregaComportamiento = () => new Promise((resolver) => { terminar = resolver })
+  const peticion = POST(envio())
+  await hastaQueEntregue(n)
+  estado.entregaComportamiento = null
+  return { peticion, terminar }
+}
+
+test('con la entrega pendiente, GET y POST dicen «en-curso» hasta los 5 minutos; después se reintenta una vez', async () => {
+  mensajeNuevo()
+  await entregaBloqueada()
+
+  for (const salto of [4, 1]) {
+    mock.timers.tick(salto * MIN_MS)
+    assert.equal(estadoDe(await GET(previa())), 'en-curso')
+    assert.equal(estadoDe(await POST(envio())), 'en-curso')
+    assert.equal(estado.entregas.length, 1)
+  }
+
+  mock.timers.tick(MIN_MS)
+  assert.equal(estadoDe(await GET(previa())), 'pendiente')
+  assert.equal(estadoDe(await POST(envio())), 'ok')
+  assert.equal(estado.entregas.length, 2)
+  assert.ok(estado.doc.entregadoEn instanceof Date)
+})
+
+test('en una carrera con el ganador aún entregando, el perdedor ve «en-curso»', async () => {
+  mensajeNuevo()
+  // Solo la primera entrega se cuelga: si el perdedor llegara a reclamar, el test falla, no espera.
+  estado.entregaComportamiento = () =>
+    estado.entregas.length === 1 ? new Promise(() => {}) : Promise.resolve(true)
+  const perdedor = await Promise.race([POST(envio()), POST(envio())])
+  assert.equal(estado.actualizacionesAtomica.length, 2, 'los dos llegaron a reclamar')
+  assert.equal(estadoDe(perdedor), 'en-curso')
+  assert.equal(estado.entregas.length, 1)
+})
+
+for (const resultado of [true, false]) {
+  test(`si al terminar (${resultado ? 'bien' : 'mal'}) ya no tiene el reclamo, no dice «ok» ni pisa al ganador`, async () => {
+    mensajeNuevo()
+    const a = await entregaBloqueada(1)
+    pasaElPlazo()
+    await entregaBloqueada(2)
+    const reclamoDeB = estado.doc.entregaReclamadaEn.getTime()
+
+    a.terminar(resultado)
+    assert.equal(estadoDe(await a.peticion), 'en-curso')
+    assert.equal(estado.doc.confirmado, true)
+    assert.equal(estado.doc.entregadoEn ?? null, null)
+    assert.equal(estado.doc.entregaReclamadaEn.getTime(), reclamoDeB)
+  })
+}
+
+test('si el ganador ya entregó, el intento tardío que termina bien ve «usado»', async () => {
+  mensajeNuevo()
+  const a = await entregaBloqueada()
+  pasaElPlazo()
+  assert.equal(estadoDe(await POST(envio())), 'ok')
+  a.terminar(true)
+  assert.equal(estadoDe(await a.peticion), 'usado')
+})
+
+test('si el ganador falló y el mensaje vuelve a estar libre, el intento tardío pide reabrir el enlace', async () => {
+  mensajeNuevo()
+  const a = await entregaBloqueada()
+  pasaElPlazo()
+  estado.entregaComportamiento = async () => false
+  assert.equal(estadoDe(await POST(envio())), 'error')
+  estado.entregaComportamiento = null
+  a.terminar(true)
+  assert.equal(estadoDe(await a.peticion), 'error')
+  assert.equal(estado.entregas.length, 2, 'no reclama otra vez en esa petición')
+})
+
+test('entregado, legado y sin coincidencia son «usado»; vencido sin entrega, «invalido»; nada se envía', async () => {
+  const casos = [
+    ['usado', (doc) => Object.assign(doc, { confirmado: true, entregaReclamadaEn: new Date(), entregadoEn: new Date() })],
+    ['usado', (doc) => Object.assign(doc, { confirmado: true })],
+    ['usado', () => { estado.doc = null }],
+    ['invalido', (doc) => Object.assign(doc, { createdAt: new Date(Date.now() - 8 * DIA_MS) })],
+    ['invalido', (doc) => Object.assign(doc, { createdAt: new Date(Date.now() - 8 * DIA_MS), confirmado: true, entregaReclamadaEn: new Date() })],
+  ]
+  for (const [esperado, preparar] of casos) {
+    preparar(mensajeNuevo())
+    assert.equal(estadoDe(await GET(previa())), esperado)
+    assert.equal(estadoDe(await POST(envio())), esperado)
+    await reiniciarLimites()
+  }
+  assert.equal(estado.entregas.length, 0)
+})
+
+async function pantalla(searchParams) {
+  const Pagina = await cargar('app/confirmacion/page.js', {
+    '@/components/Navbar': () => null,
+    '@/components/Footer': () => null,
+    '@/lib/token-confirmacion': tokens,
+  })
+  return renderToStaticMarkup(await Pagina({ searchParams: Promise.resolve(searchParams) }))
+}
+
+const APROBADOS = {
+  'en-curso': [
+    'Confirmación en curso',
+    'La entrega sigue pendiente.',
+    'Si no te llega la copia, espera cinco minutos y vuelve a abrir el enlace del correo.',
+  ],
+  usado: [
+    'Enlace no disponible',
+    'Este enlace ya no permite confirmar.',
+    'Si no recibiste una copia de tu mensaje, puedes volver a escribir desde el formulario.',
+  ],
+}
+
+for (const [nombre, textos] of Object.entries(APROBADOS)) {
+  test(`la pantalla «${nombre}» enseña el texto aprobado, sin botón y sin dar el mensaje por recibido`, async () => {
+    const html = await pantalla({ estado: nombre, token: TOKEN })
+    for (const texto of textos) assert.ok(html.includes(`>${texto}<`), texto)
+    assert.doesNotMatch(html, /<form|<button|Confirmar mi correo/)
+    assert.doesNotMatch(html, /ha llegado|en camino|Ya confirmado/i)
+  })
+}
+
+test('la pantalla «pendiente» sí ofrece el botón', async () => {
+  const html = await pantalla({ estado: 'pendiente', token: TOKEN })
+  assert.match(html, /<button[^>]*type="submit"[^>]*>Confirmar mi correo</)
 })

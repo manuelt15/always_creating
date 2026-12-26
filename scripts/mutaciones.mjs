@@ -419,8 +419,8 @@ const MUTANTES = [
     id: 'sin-confirmado-guard',
     file: 'app/api/contact/confirm/route.js',
     desc: 'entrega aunque otra peticion haya consumido el token',
-    old: '    if (!confirmado) {\n      return pagina(request, \'usado\')\n    }',
-    new: '    if (!confirmado && false) {\n      return pagina(request, \'usado\')\n    }',
+    old: '    if (!confirmado) {',
+    new: '    if (!confirmado && false) {',
   },
   {
     id: 'findone-token-only',
@@ -890,6 +890,20 @@ const MUTANTES = [
     desc: 'el formulario se puede enviar antes de montar: un envío nativo sin su manejador',
     old: 'disabled={!listo}',
     new: 'disabled={false}',
+  },
+  {
+    id: 'ok-sin-cierre',
+    file: 'app/api/contact/confirm/route.js',
+    desc: 'dice «ok» aunque el cierre de la entrega no coincida con ningún reclamo',
+    old: 'if (cierre?.matchedCount === 0)',
+    new: 'if (false)',
+  },
+  {
+    id: 'en-curso-en-el-limite',
+    file: 'app/api/contact/confirm/route.js',
+    desc: 'a los 5 minutos exactos el reclamo ya no se da por vivo',
+    old: 'reclamo >= ahora.getTime() - ESPERA_RECLAMO_MS',
+    new: 'reclamo > ahora.getTime() - ESPERA_RECLAMO_MS',
   },
 ]
 
