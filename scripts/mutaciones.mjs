@@ -884,6 +884,13 @@ const MUTANTES = [
     old: "email: typeof email === 'string' ? limpiarTexto(email).trim() : email,",
     new: "email: limpiarTexto(email).trim(),",
   },
+  {
+    id: 'formulario-activo-sin-montar',
+    file: 'components/ContactForm.jsx',
+    desc: 'el formulario se puede enviar antes de montar: un envío nativo sin su manejador',
+    old: 'disabled={!listo}',
+    new: 'disabled={false}',
+  },
 ]
 
 // Marcas de que la suite no llegó a ejecutar aserciones: un mutante con esto no está
