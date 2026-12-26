@@ -18,7 +18,7 @@ const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const OTRO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const BASE = 'https://always.test'
-const PENDIENTE = `${BASE}/confirmacion?estado=pendiente`
+const PENDIENTE = new RegExp(`^${BASE}/confirmacion\\?estado=pendiente&vista=(${UUID})$`)
 const VUELVE = 'Vuelve a abrir el enlace del correo en este navegador para confirmar.'
 
 beforeEach(async () => {
@@ -49,6 +49,17 @@ function fila(cambios = {}, token = TOKEN) {
   }
 }
 
+// Lo que Next entrega a la página a partir de la dirección: un parámetro repetido llega como array.
+function parametros(location) {
+  const url = new URL(location)
+  return Object.fromEntries(
+    [...new Set(url.searchParams.keys())].map((clave) => {
+      const valores = url.searchParams.getAll(clave)
+      return [clave, valores.length > 1 ? valores : valores[0]]
+    }),
+  )
+}
+
 // Todas las respuestas de la API pasan por aquí: ninguna se guarda ni manda referencia.
 function revisada(respuesta) {
   assert.equal(respuesta.status, 303)
@@ -60,6 +71,8 @@ function revisada(respuesta) {
 
 function navegador() {
   const tarro = new Map()
+  // La dirección a la que llevó el último enlace abierto.
+  let destino
   const vivas = () => [...tarro].filter(([, c]) => c.expira > Date.now())
   const cabecera = () => vivas().map(([nombre, c]) => `${nombre}=${c.valor}`).join('; ')
   const guardar = (respuesta) => {
@@ -79,14 +92,18 @@ function navegador() {
     })
   return {
     cabecera,
-    abrir: async (token = TOKEN) => guardar(revisada(await GET(peticion(`/api/contact/confirm?token=${token}`)))),
+    abrir: async (token = TOKEN) => {
+      const respuesta = guardar(revisada(await GET(peticion(`/api/contact/confirm?token=${token}`))))
+      destino = respuesta.headers.get('location')
+      return respuesta
+    },
     enviar: async (campos) =>
       guardar(revisada(await POST(peticion('/api/contact/confirm', {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams(campos).toString(),
       })))),
-    async pantalla(searchParams = { estado: 'pendiente' }) {
+    async pantalla(searchParams = parametros(destino)) {
       const Pagina = await cargar('app/confirmacion/page.js', {
         '@/components/Navbar': () => null,
         '@/components/Footer': () => null,
@@ -117,14 +134,18 @@ function sinEfectos() {
 
 test('el GET válido redirige sin el código y lo deja en una cookie breve', async () => {
   const respuesta = await navegador().abrir()
-  assert.equal(respuesta.headers.get('location'), PENDIENTE)
+  const vista = respuesta.headers.get('location').match(PENDIENTE)?.[1]
+  assert.ok(vista, respuesta.headers.get('location'))
 
   const cookies = respuesta.headers.getSetCookie()
   assert.equal(cookies.length, 1)
   const [par, ...atributos] = cookies[0].split('; ')
-  const valor = par.match(new RegExp(`^ac_confirmacion=${TOKEN}\\.(${UUID})$`))
+  const valor = par.match(new RegExp(`^ac_confirmacion=${TOKEN}\\.(${UUID})\\.(${UUID})$`))
   assert.ok(valor, par)
-  assert.notEqual(valor[1], TOKEN)
+  const [, intento, deLaVista] = valor
+  assert.equal(deLaVista, vista)
+  assert.equal(new Set([TOKEN, intento, vista]).size, 3, 'tres identificadores independientes')
+  assert.ok(!respuesta.headers.get('location').includes(intento))
   const nombres = atributos.map((a) => a.toLowerCase()).filter((a) => !a.startsWith('expires='))
   assert.deepEqual(nombres.sort(), ['httponly', 'max-age=600', 'path=/', 'samesite=lax', 'secure'])
   sinEfectos()
@@ -191,7 +212,7 @@ test('sin JavaScript se confirma una sola vez y el código no vuelve a aparecer'
   assert.ok(!html.includes(TOKEN), 'el código no sale en la página')
   const campos = formulario(html)
   assert.deepEqual(Object.keys(campos), ['intento'])
-  assert.ok(persona.cabecera().endsWith(`.${campos.intento}`))
+  assert.ok(persona.cabecera().includes(`.${campos.intento}.`))
 
   const respuesta = await persona.enviar(campos)
   assert.equal(respuesta.headers.get('location'), `${BASE}/confirmacion?estado=ok`)
@@ -240,15 +261,76 @@ test('con la cookie caducada no se confirma', async () => {
 
 test('una cookie mal formada no confirma ni pinta el botón', async () => {
   const intento = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-  for (const valor of ['', TOKEN, `${TOKEN}.`, `.${intento}`, `x.${intento}`, `${TOKEN}.x`, `${TOKEN}.${intento}.x`]) {
+  const vista = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const valores = [
+    '', TOKEN, `${TOKEN}.`, `.${intento}.${vista}`, `x.${intento}.${vista}`, `${TOKEN}.x.${vista}`,
+    `${TOKEN}.${intento}`, `${TOKEN}.${intento}.`, `${TOKEN}.${intento}.x`, `${TOKEN}.${intento}.${vista}.x`,
+  ]
+  for (const valor of valores) {
+    const cookie = `ac_confirmacion=${valor}`
     const respuesta = await POST(new NextRequest(`${BASE}/api/contact/confirm`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: `ac_confirmacion=${valor}` },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
       body: new URLSearchParams({ intento: valor.split('.')[1] ?? intento }).toString(),
     }))
     assert.equal(revisada(respuesta).headers.get('location'), `${BASE}/confirmacion?estado=invalido`, valor)
     await reiniciarLimites()
   }
+  sinEfectos()
+})
+
+// --- dos enlaces en el mismo navegador -----------------------------------------------
+
+function filaDeB() {
+  fila({ _id: 'm2', name: 'Bea', email: 'bea@example.invalid', message: 'Mensaje de B' }, OTRO)
+}
+
+function sinBoton(html) {
+  assert.doesNotMatch(html, /<form|<button/)
+  assert.ok(html.includes(`>${VUELVE}<`))
+}
+
+for (const pintadaAntes of [false, true]) {
+  const caso = pintadaAntes ? 'recargada tras' : 'pintada después de'
+  test(`la pantalla de A ${caso} abrir B no ofrece confirmar B`, async () => {
+    const persona = navegador()
+    const deA = (await persona.abrir()).headers.get('location')
+    let camposDeA
+    if (pintadaAntes) camposDeA = formulario(await persona.pantalla(parametros(deA)))
+
+    filaDeB()
+    const deB = (await persona.abrir(OTRO)).headers.get('location')
+
+    sinBoton(await persona.pantalla(parametros(deA)))
+    if (camposDeA) await rechazado(persona, camposDeA)
+    sinEfectos()
+
+    const html = await persona.pantalla(parametros(deB))
+    assert.ok(!html.includes(OTRO), 'el código no sale en la página')
+    const respuesta = await persona.enviar(formulario(html))
+    assert.equal(respuesta.headers.get('location'), `${BASE}/confirmacion?estado=ok`)
+    assert.equal(estado.actualizacionesAtomica.length, 1)
+    assert.equal(estado.entregas.length, 1)
+    assert.equal(estado.entregas[0].doc._id, 'm2')
+    assert.equal(estado.entregas[0].doc.email, 'bea@example.invalid')
+  })
+}
+
+test('sin «vista», repetida o distinta, la pantalla pendiente no pinta el botón', async () => {
+  const persona = navegador()
+  const { vista } = parametros((await persona.abrir()).headers.get('location'))
+  const otra = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const repetida = `${BASE}/confirmacion?estado=pendiente&vista=${vista}&vista=${vista}`
+  for (const searchParams of [
+    { estado: 'pendiente' },
+    { estado: 'pendiente', vista: '' },
+    { estado: 'pendiente', vista: otra },
+    { estado: 'pendiente', vista: [vista] },
+    parametros(repetida),
+  ]) {
+    sinBoton(await persona.pantalla(searchParams))
+  }
+  assert.ok(formulario(await persona.pantalla({ estado: 'pendiente', vista })).intento)
   sinEfectos()
 })
 

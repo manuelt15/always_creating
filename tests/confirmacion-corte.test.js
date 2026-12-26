@@ -14,7 +14,7 @@ const { envioConfirmacion } = await import('./soporte/confirmacion.mjs')
 const { cargar, require } = await import('./soporte/jsx.mjs')
 const { renderToStaticMarkup } = require('react-dom/server')
 const navegacion = await import('../lib/confirmacion-navegador.js')
-const { INTENTO, cookieDe } = await import('./soporte/confirmacion.mjs')
+const { INTENTO, VISTA, cookieDe } = await import('./soporte/confirmacion.mjs')
 const { NextRequest } = await import('next/server.js')
 
 const TOKEN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -350,7 +350,7 @@ const APROBADOS = {
 
 for (const [nombre, textos] of Object.entries(APROBADOS)) {
   test(`la pantalla «${nombre}» enseña el texto aprobado, sin botón y sin dar el mensaje por recibido`, async () => {
-    const html = await pantalla({ estado: nombre })
+    const html = await pantalla({ estado: nombre, vista: VISTA })
     for (const texto of textos) assert.ok(html.includes(`>${texto}<`), texto)
     assert.doesNotMatch(html, /<form|<button|Confirmar mi correo/)
     assert.doesNotMatch(html, /ha llegado|en camino|Ya confirmado/i)
@@ -358,7 +358,7 @@ for (const [nombre, textos] of Object.entries(APROBADOS)) {
 }
 
 test('la pantalla «pendiente» sí ofrece el botón', async () => {
-  const html = await pantalla({ estado: 'pendiente' })
+  const html = await pantalla({ estado: 'pendiente', vista: VISTA })
   assert.match(html, /<button[^>]*type="submit"[^>]*>Confirmar mi correo</)
   assert.ok(html.includes(`value="${INTENTO}"`))
 })

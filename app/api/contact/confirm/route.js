@@ -94,8 +94,10 @@ export async function GET(request) {
     const maxAge = Math.min(VIDA_COOKIE_S, restante)
     if (maxAge < 1) return pagina(request, 'invalido')
 
-    const respuesta = pagina(request, 'pendiente')
-    respuesta.cookies.set(COOKIE_CONFIRMACION, `${token}.${randomUUID()}`, {
+    // La vista ata la pantalla a este enlace: si luego se abre otro, la anterior no ofrece el botón.
+    const vista = randomUUID()
+    const respuesta = pagina(request, `pendiente&vista=${vista}`)
+    respuesta.cookies.set(COOKIE_CONFIRMACION, `${token}.${randomUUID()}.${vista}`, {
       ...opcionesCookie(request),
       maxAge,
     })

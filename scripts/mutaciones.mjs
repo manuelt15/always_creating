@@ -909,8 +909,8 @@ const MUTANTES = [
     id: 'codigo-en-la-url',
     file: 'app/api/contact/confirm/route.js',
     desc: 'la pantalla pendiente vuelve a llevar el código en la dirección',
-    old: "const respuesta = pagina(request, 'pendiente')",
-    new: 'const respuesta = pagina(request, `pendiente&token=${token}`)',
+    old: 'const respuesta = pagina(request, `pendiente&vista=${vista}`)',
+    new: 'const respuesta = pagina(request, `pendiente&vista=${vista}&token=${token}`)',
   },
   {
     id: 'intento-sin-comprobar',
@@ -918,6 +918,13 @@ const MUTANTES = [
     desc: 'el POST confirma con la cookie aunque el formulario no traiga su identificador',
     old: "if (confirmacion && new URLSearchParams(bruto).get('intento') === confirmacion.intento) {",
     new: 'if (confirmacion) {',
+  },
+  {
+    id: 'vista-sin-comparar',
+    file: 'app/confirmacion/page.js',
+    desc: 'la pantalla pendiente ofrece el botón con la cookie de cualquier otro enlace',
+    old: 'const confirmacion = cookie && cookie.vista === vista ? cookie : null',
+    new: 'const confirmacion = cookie',
   },
 ]
 

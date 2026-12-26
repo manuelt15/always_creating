@@ -3,7 +3,8 @@
 import { NextRequest } from 'next/server.js'
 
 export const INTENTO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-export const cookieDe = (token) => `ac_confirmacion=${token}.${INTENTO}`
+export const VISTA = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+export const cookieDe = (token) => `ac_confirmacion=${token}.${INTENTO}.${VISTA}`
 
 export const envioConfirmacion = (token, { headers, body } = {}) =>
   new NextRequest('https://always.test/api/contact/confirm', {

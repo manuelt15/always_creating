@@ -51,9 +51,11 @@ const ESTADOS = {
 }
 
 export default async function ConfirmacionPage({ searchParams }) {
-  const { estado } = await searchParams
-  // El formulario solo se pinta con la cookie del enlace; el código no pasa por la página.
-  const confirmacion = estado === 'pendiente' ? leerConfirmacion(await cookies()) : null
+  const { estado, vista } = await searchParams
+  // El formulario solo se pinta con la cookie del enlace que abrió esta pantalla; el código no
+  // pasa por la página. Una `vista` repetida llega como lista y no coincide.
+  const cookie = estado === 'pendiente' ? leerConfirmacion(await cookies()) : null
+  const confirmacion = cookie && cookie.vista === vista ? cookie : null
   const clave = estado === 'pendiente' && !confirmacion ? 'invalido' : estado
   const { etiqueta, titulo, texto, aviso } = ESTADOS[clave] || ESTADOS.invalido
 
