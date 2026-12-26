@@ -9,6 +9,7 @@ export const estado = {
   indices: [],
   falloMongo: null,
   falloIndice: null,
+  intentosIndice: 0,
   // modelo ContactMessage
   doc: null,
   confirmado: null,
@@ -51,6 +52,7 @@ export function reiniciar() {
   estado.indices = []
   estado.falloMongo = null
   estado.falloIndice = null
+  estado.intentosIndice = 0
   estado.doc = null
   estado.confirmado = null
   estado.creados = []

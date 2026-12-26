@@ -870,6 +870,13 @@ const MUTANTES = [
     old: "if (doc.tokenHash !== hash) {",
     new: "if (!doc.tokenHash) {",
   },
+  {
+    id: 'log-limite-con-mensaje',
+    file: 'lib/rate-limit.js',
+    desc: 'el fallo del contador vuelve a copiar el mensaje del error al log',
+    old: "  } catch {\n    // Aviso fijo: el error puede arrastrar la clave, que lleva IP o correo.\n    console.error('Rate limit error');",
+    new: "  } catch (err) {\n    console.error('Rate limit error', err.message);",
+  },
 ]
 
 // Marcas de que la suite no llegó a ejecutar aserciones: un mutante con esto no está

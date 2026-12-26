@@ -66,8 +66,8 @@ export async function GET(request) {
       new URL(`/confirmacion?estado=pendiente&token=${token}`, request.url),
       303,
     )
-  } catch (err) {
-    console.error('Confirm link error:', err.message)
+  } catch {
+    console.error('Confirm link error')
     return pagina(request, 'error')
   }
 }
